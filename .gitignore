@@ -1,0 +1,17 @@
+# Сборка
+target/
+out/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Секреты: в репозиторий попадает только шаблон
+.env
+.env.*
+!.env.example
+
+# Прочее
+*.log
+.DS_Store

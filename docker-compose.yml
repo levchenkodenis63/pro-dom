@@ -1,0 +1,31 @@
+# Сервер в РФ (Yandex Cloud / Selectel), одна ВМ: 2 vCPU, 4 ГБ.
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: prodom
+      POSTGRES_USER: prodom
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U prodom"]
+      interval: 10s
+      retries: 5
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/prodom
+      DB_USER: prodom
+    ports:
+      - "8080:8080"   # наружу — через reverse proxy с HTTPS (Caddy / nginx)
+
+volumes:
+  db-data:

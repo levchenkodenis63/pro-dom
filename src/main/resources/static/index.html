@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<!-- TODO (этап 3): демо-данные CLIENTS / MANAGERS ниже заменить на вызовы API:
+     GET /api/clients, GET /api/clients/{id}, GET /api/sales/summary, POST /api/assistant/ask {question} -->
+<title>ProDom Ассистент</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;600;700&family=Onest:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: fixed left rail (nav + demo note), main column ~800px; on phones the rail turns into a top bar. Single dark look, as in the original demo. */
+:root{
+  color-scheme:dark;
+  --bg:#11151b;
+  --rail:#151a21;
+  --panel:#181e26;
+  --panel-2:#1d2430;
+  --line:#272f3b;
+  --fg:#e7eaef;
+  --muted:#8c96a5;
+  --accent:#58b4dc;
+  --accent-ink:#0d2330;
+  --accent-soft:#16303d;
+  --red:#ea6f5e;
+  --red-soft:#3a1f1e;
+  --yellow:#e2a94a;
+  --yellow-soft:#3a2e19;
+  --green:#4dbd7c;
+  --green-soft:#183326;
+  --track:#0d1116;
+  --f-display:"Unbounded","Onest",system-ui,sans-serif;
+  --f-body:"Onest","Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.app{display:grid;grid-template-columns:165px 1fr;height:100%}
+.rail{background:var(--rail);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 8px 8px;padding-left:max(8px,env(safe-area-inset-left,0px));min-height:0}
+.logo{font-family:var(--f-display);font-weight:700;font-size:15px;letter-spacing:-.01em;padding:0 6px 22px}
+.logo span{color:var(--accent)}
+.nav{display:flex;flex-direction:column;gap:4px}
+.nav button{all:unset;cursor:pointer;display:flex;align-items:center;justify-content:space-between;padding:7px 7px;border-radius:7px;color:var(--muted);font-size:13.5px}
+.nav button:hover{color:var(--fg);background:var(--panel)}
+.nav button[aria-current="page"]{color:var(--accent);background:var(--accent-soft)}
+.nav button:focus-visible{outline:2px solid var(--accent)}
+.badge{background:var(--red-soft);color:var(--red);font-size:10.5px;font-weight:600;min-width:18px;height:18px;border-radius:9px;display:inline-grid;place-items:center;padding:0 5px}
+.demo-note{margin-top:auto;background:var(--panel);border-radius:8px;padding:9px 7px;font-size:11px;color:var(--muted);line-height:1.45}
+.demo-note b{display:block;color:var(--fg);font-size:11.5px;margin-bottom:3px}
+
+.main{min-width:0;min-height:0;display:flex;flex-direction:column;padding-block:18px 0;padding-left:max(21px,env(safe-area-inset-left,0px));padding-right:max(21px,env(safe-area-inset-right,0px))}
+.view{display:flex;flex-direction:column;min-height:0;flex:1}
+h1{font-family:var(--f-display);font-weight:600;font-size:18px;letter-spacing:-.01em;margin:0 0 4px;text-wrap:balance}
+.sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+
+/* ---------- Assistant ---------- */
+.chat-wrap{flex:1;min-height:0;display:flex;flex-direction:column;max-width:615px;width:100%}
+.chat{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:18px;padding:6px 0 18px;scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){.chat{scroll-behavior:auto}}
+.empty{margin:auto;text-align:center;color:var(--muted);font-size:13px}
+.empty b{display:block;color:var(--fg);font-size:13.5px;margin-bottom:6px}
+.msg-user{align-self:flex-end;background:var(--accent);color:var(--accent-ink);padding:7px 11px;border-radius:9px;font-size:13.5px;max-width:80%}
+.msg-bot{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 12px 12px;max-width:540px;font-size:13.5px}
+.msg-bot.typing{color:var(--muted);font-style:italic;font-size:13px}
+.msg-bot .head{display:flex;align-items:center;gap:8px;font-weight:700;margin-bottom:6px;flex-wrap:wrap}
+.msg-bot p{margin:0 0 4px}
+.msg-bot ul{margin:4px 0 2px;padding-left:14px}
+.msg-bot li{margin:3px 0}
+.lbl{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:10px 0 4px}
+.todo{background:var(--accent-soft);border-radius:6px;padding:8px 9px;margin:4px 0 10px}
+.link{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:2px;font-weight:600}
+.link:focus-visible{outline:2px solid var(--accent)}
+
+.pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.pill::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.pill.red{color:var(--red);background:var(--red-soft)}
+.pill.yellow{color:var(--yellow);background:var(--yellow-soft)}
+.pill.green{color:var(--green);background:var(--green-soft)}
+
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:9px}
+.chip{all:unset;cursor:pointer;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 10px;font-size:12.5px}
+.chip:hover,.chip.on{border-color:var(--accent);color:var(--accent)}
+.chip:focus-visible{outline:2px solid var(--accent)}
+.ask{display:flex;gap:6px;padding-bottom:max(10px,env(safe-area-inset-bottom,0px))}
+.ask input{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:8px 12px;font:inherit;font-size:13.5px}
+.ask input::placeholder{color:var(--muted)}
+.ask input:focus{outline:none;border-color:var(--accent)}
+.ask button{all:unset;cursor:pointer;background:var(--accent);color:var(--accent-ink);font-weight:600;padding:8px 14px;border-radius:7px;font-size:13.5px}
+.ask button:focus-visible{outline:2px solid var(--fg)}
+
+/* ---------- Clients ---------- */
+.scroll{overflow-y:auto;flex:1;min-height:0;padding-bottom:20px;margin-right:-8px;padding-right:8px}
+.clients{display:grid;grid-template-columns:222px minmax(0,550px);gap:13px;align-items:start}
+.clist{background:var(--panel);border:1px solid var(--line);border-radius:9px;overflow:hidden}
+.citem{all:unset;cursor:pointer;display:block;width:100%;box-sizing:border-box;padding:8px 11px 8px 12px;border-bottom:1px solid var(--line);border-left:3px solid transparent}
+.citem:last-child{border-bottom:0}
+.citem b{display:block;font-size:13.5px}
+.citem small{color:var(--muted);font-size:11.5px}
+.citem.red{border-left-color:var(--red)}.citem.yellow{border-left-color:var(--yellow)}.citem.green{border-left-color:var(--green)}
+.citem[aria-selected="true"],.citem:hover{background:var(--panel-2)}
+.citem:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:15px 15px 10px}
+.card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.card h2{margin:0;font-size:15px;font-weight:700}
+.card .meta{color:var(--muted);font-size:12.5px;margin:2px 0 0}
+.stages{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:14px 0 14px}
+.stage{border-top:3px solid var(--line);padding-top:6px;font-size:10.5px;color:var(--muted)}
+.stage.done{border-color:var(--accent);color:var(--fg)}
+.stage.now{border-color:var(--accent);color:var(--accent);font-weight:600}
+.verdict{border-radius:7px;padding:9px 13px;margin-bottom:8px}
+.verdict b{display:block;margin-bottom:2px}
+.verdict.red{background:var(--red-soft);border-left:3px solid var(--red)}
+.verdict.yellow{background:var(--yellow-soft);border-left:3px solid var(--yellow)}
+.verdict.green{background:var(--green-soft);border-left:3px solid var(--green)}
+.reco{background:var(--accent-soft);border-radius:7px;padding:9px 11px;margin-bottom:16px}
+.reco b{display:block;color:var(--accent);margin-bottom:2px}
+.timeline{list-style:none;margin:6px 0 0;padding:0;position:relative}
+.timeline::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:1px;background:var(--line)}
+.timeline li{position:relative;padding:0 0 12px 20px}
+.timeline li::before{content:"";position:absolute;left:0;top:4px;width:9px;height:9px;border-radius:50%;border:1.5px solid var(--accent);background:var(--panel)}
+.timeline li.bad::before{background:var(--red);border-color:var(--red)}
+.timeline li.good::before{background:var(--green);border-color:var(--green)}
+.timeline small{display:block;color:var(--muted);font-size:10.5px}
+.timeline b{display:block;font-size:13px}
+.timeline li.bad b{color:var(--red)}
+.timeline span{font-size:13px}
+
+/* ---------- Sales ---------- */
+.sales{display:flex;flex-direction:column;gap:11px;max-width:785px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.row4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:13px 13px;min-width:0}
+.box h3{margin:0;font-size:12.5px;font-weight:700}
+.box .hint{color:var(--muted);font-size:11px;margin:1px 0 10px}
+.stack{display:flex;height:19px;border-radius:3px;overflow:hidden;gap:2px;margin-bottom:9px}
+.stack.thin{height:8px;flex:1}
+.g{background:var(--green)}.y{background:var(--yellow)}.r{background:var(--red)}.a{background:var(--accent)}
+.legend{display:grid;grid-template-columns:1fr auto 38px;gap:2px 8px;font-size:12px;font-variant-numeric:tabular-nums}
+.legend .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px}
+.legend .pct{color:var(--muted);text-align:right}
+.legend b{text-align:right}
+.mgr-bars{display:grid;grid-template-columns:auto 1fr 24px;gap:8px 9px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
+.mgr-bars b{text-align:right}
+.mini-legend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11px;color:var(--muted);margin-top:9px}
+.mini-legend i{display:inline-block;width:7px;height:7px;border-radius:2px;margin-right:5px}
+.stuck{display:grid;grid-template-columns:80px 1fr 20px;gap:9px 9px;align-items:center;font-size:12px;font-variant-numeric:tabular-nums}
+.stuck b{text-align:right}
+.hbar{height:10px;border-radius:2px;background:var(--accent)}
+.kpi{font-family:var(--f-display);font-weight:600;font-size:19px;line-height:1.2;margin-bottom:4px;font-variant-numeric:tabular-nums}
+.kpi.bad{color:var(--red)}
+.box .cap{color:var(--muted);font-size:11.5px;line-height:1.35}
+.sec{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700;margin:10px 0 0}
+.tablewrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:9px}
+table{border-collapse:collapse;width:100%;min-width:640px;font-size:12.5px;font-variant-numeric:tabular-nums}
+th{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:left;font-weight:600;padding:9px 11px;border-bottom:1px solid var(--line)}
+td{padding:9px 11px;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+td.n,th.n{text-align:right}
+.mgr-link{all:unset;cursor:pointer;font-weight:700}
+.mgr-link:hover{color:var(--accent)}
+.mgr-link:focus-visible{outline:2px solid var(--accent)}
+.score{display:flex;align-items:center;gap:8px}
+.score .track{width:98px;height:6px;background:var(--track);border-radius:3px;overflow:hidden}
+.score .fill{height:100%;border-radius:3px}
+.dur{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:4px 13px}
+.dur-row{display:grid;grid-template-columns:120px 1fr 120px;gap:12px;align-items:center;padding:7px 0;font-size:12.5px;font-variant-numeric:tabular-nums}
+.dur-row .track{height:7px;background:var(--track);border-radius:4px;overflow:hidden}
+.dur-row .fill{height:100%;border-radius:4px}
+.dur-row .v{text-align:right;font-size:12px}
+
+@media (max-width:860px){
+  .clients{grid-template-columns:1fr}
+  .row3,.row4{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .app{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .rail{flex-direction:row;align-items:center;gap:10px;padding:10px max(16px,env(safe-area-inset-right,0px)) 10px max(16px,env(safe-area-inset-left,0px));border-right:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .logo{padding:0 4px 0 0}
+  .nav{flex-direction:row}
+  .nav button{gap:6px}
+  .demo-note{display:none}
+  .main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+  .row3{grid-template-columns:1fr}
+  .dur-row{grid-template-columns:96px 1fr;}
+  .dur-row .v{grid-column:1/-1;text-align:left;margin-top:-4px;color:var(--muted)}
+}
+</style>
+
+</head><body style="margin:0">
+<div class="app">
+  <aside class="rail">
+    <div class="logo">Pro<span>Dom</span></div>
+    <nav class="nav" aria-label="Разделы">
+      <button id="nav-assistant" data-view="assistant">Ассистент</button>
+      <button id="nav-clients" data-view="clients">Клиенты <span class="badge" id="badge"></span></button>
+      <button id="nav-sales" data-view="sales">Отдел продаж</button>
+    </nav>
+    <div class="demo-note"><b>Демо-версия</b>Клиенты, менеджеры и цифры вымышлены. Ответы ассистента заготовлены заранее, без подключения к CRM.</div>
+  </aside>
+
+  <main class="main">
+    <!-- Assistant -->
+    <section class="view" id="view-assistant">
+      <h1>Спросите про любого клиента</h1>
+      <p class="sub">Ассистент читает звонки, переписку и историю сделки и отвечает, что происходит.</p>
+      <div class="chat-wrap">
+        <div class="chat" id="chat" aria-live="polite">
+          <div class="empty" id="empty"><b>Задайте первый вопрос</b>Про клиента, менеджера или зависшие сделки.<br>Готовые примеры ниже.</div>
+        </div>
+        <div class="chips" id="chips"></div>
+        <form class="ask" id="ask">
+          <input id="q" type="text" autocomplete="off" placeholder="Например: что у нас с Салиховым?" aria-label="Вопрос ассистенту">
+          <button type="submit">Спросить</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Clients -->
+    <section class="view" id="view-clients" hidden>
+      <h1>Клиенты</h1>
+      <p class="sub">Хронология собирается автоматически после каждого звонка и сообщения.</p>
+      <div class="scroll">
+        <div class="clients">
+          <div class="clist" id="clist" role="listbox" aria-label="Клиенты"></div>
+          <article class="card" id="card"></article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sales -->
+    <section class="view" id="view-sales" hidden>
+      <h1>Отдел продаж</h1>
+      <p class="sub">Сводка на 13 ноября. Кто как отрабатывает заявки и где застревают клиенты.</p>
+      <div class="scroll"><div class="sales" id="sales"></div></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const STAGES=["Заявка","Сбор информации","Расчёт сметы","КП отправлено","Договор"];
+const STATUS={red:"Риск потери",yellow:"Нужен контроль",green:"В работе"};
+
+const MANAGERS=[
+  {id:"safina",name:"Алина Сафина",keys:["сафина","алина"],deals:18,first:"9 мин",idle:1,score:8.6,conv:21,state:"green",stateText:"Стабильно",split:[16,1,1],
+   summary:"Быстро отвечает на заявки и почти всегда назначает следующий шаг. Зона роста: работа с возражением по цене.",clients:[]},
+  {id:"klimov",name:"Игорь Климов",keys:["климов","игорь"],deals:22,first:"47 мин",idle:6,score:6.1,conv:9,state:"red",stateText:"Нужен разговор",split:[13,5,4],
+   summary:"Хорошо проводит первый разговор, но не выполняет обещанное: сметы и повторные звонки срываются. Шесть сделок стоят больше недели.",clients:["gromov","salikhov"]},
+  {id:"yusupov",name:"Марат Юсупов",keys:["юсупов","марат"],deals:15,first:"3 ч 10 мин",idle:3,score:7.2,conv:14,state:"yellow",stateText:"Есть замечания",split:[10,4,1],
+   summary:"Разговоры ведёт уверенно и подробно, но медленно берёт новые заявки: первый ответ в среднем через 3 часа. Новая заявка Крюковой ждёт 14 часов.",clients:["kryukova","akhmetov"]}
+];
+
+const CLIENTS=[
+  {id:"gromov",name:"Андрей Громов",keys:["громов","андрей"],state:"red",short:"19 дней без ответа клиенту",
+   about:"Дом 140 м², газобетон, участок есть, ипотека",mgr:"klimov",stage:2,
+   verdict:"Смету обещали к 20 октября и не отправили. 25 октября клиент сам спросил про неё в Telegram, ответа нет 19 дней.",
+   reco:"Позвонить сегодня, извиниться за задержку и отправить хотя бы предварительную смету. Клиент спрашивал про сельскую ипотеку: предложить встречу с ипотечным брокером.",
+   tl:[["12 окт","Звонок, 6 мин","Обратился сам. Хочет дом 140 м² к лету, бюджет до 9 млн ₽."],
+       ["14 окт","Telegram","Прислал план участка и пожелания по планировке."],
+       ["16 окт","Звонок, 11 мин","Обсудили фундамент. Клиент спросил про сельскую ипотеку. Менеджер пообещал смету до 20 октября."],
+       ["25 окт","Telegram","Клиент: «Добрый день, есть новости по смете?» Ответа нет.","bad"],
+       ["13 ноя","Тишина 19 дней","Смета не отправлена, задача в CRM просрочена.","bad"]]},
+  {id:"salikhov",name:"Дмитрий Салихов",keys:["салихов","дмитрий"],state:"red",short:"12 дней без контакта после КП",
+   about:"Дом 110 м², каркас, участок есть, оплата за свои",mgr:"klimov",stage:3,
+   verdict:"КП отправили 1 ноября и больше не связывались. В последнем звонке клиент сказал, что сравнивает с другой компанией и ждёт ответа по цене за м².",
+   reco:"Позвонить и разобрать КП вместе с клиентом. Подготовить сравнение с конкурентом по составу работ: у нас в цену входит фундамент и кровля. Предложить экскурсию на готовый объект.",
+   tl:[["21 окт","Max","Заявка: каркасный дом 110 м², бюджет 6 млн ₽, хочет начать весной."],
+       ["23 окт","Звонок, 14 мин","Обсудили планировку и утепление. Клиент назвал цену конкурента: 52 тыс. ₽ за м²."],
+       ["1 ноя","Max","Менеджер отправил КП на 6,4 млн ₽."],
+       ["2 ноя","Max","Клиент: «Получил, дороже, чем у других. Можно обсудить?» Ответа нет.","bad"],
+       ["13 ноя","Тишина 12 дней","Повторный звонок не назначен.","bad"]]},
+  {id:"kryukova",name:"Наталья Крюкова",keys:["крюкова","наталья","наталия"],state:"yellow",short:"Заявка без ответа 14 часов",
+   about:"Баня-дом 60 м², брус, участок есть",mgr:"yusupov",stage:0,
+   verdict:"Заявка пришла вчера в 19:40 через Telegram. Менеджер её прочитал, но не ответил. Норма первого ответа 15 минут.",
+   reco:"Ответить в течение часа и предложить созвониться сегодня. Клиент прислал фото участка с уклоном: заранее уточнить у инженера, какой фундамент подойдёт.",
+   tl:[["12 ноя, 19:40","Telegram","Заявка: баня-дом 60 м² из бруса, прислала 3 фото участка."],
+       ["12 ноя, 21:05","Telegram","Сообщение прочитано менеджером, ответа нет."],
+       ["13 ноя, 09:40","Ожидание 14 часов","Задача в CRM не создана.","bad"]]},
+  {id:"akhmetov",name:"Ринат Ахметов",keys:["ахметов","ринат"],state:"yellow",short:"9 дней ждёт подбор участков",
+   about:"Дом 160 м², газобетон, участка нет, ипотека",mgr:"yusupov",stage:1,
+   verdict:"Клиенту пообещали подборку участков до 6 ноября. Подборки нет, клиент пока не торопит, но 10 ноября спросил о сроках.",
+   reco:"Отправить хотя бы 3 участка сегодня, с расстоянием до города и ценой. Заодно предложить предварительно одобрить ипотеку, пока подбирается участок.",
+   tl:[["29 окт","Звонок, 9 мин","Ищет участок до 20 км от города и дом 160 м². Бюджет 11 млн ₽ вместе с землёй."],
+       ["31 окт","Звонок, 7 мин","Менеджер пообещал подборку участков до 6 ноября."],
+       ["10 ноя","Max","Клиент: «Как там с участками?» Менеджер: «На этой неделе пришлю»."],
+       ["13 ноя","9 дней без подборки","Обещание дважды перенесено.","bad"]]},
+  {id:"vorontsova",name:"Елена Воронцова",keys:["воронцова","елена"],state:"green",short:"Встреча назначена на 14 ноября",
+   about:"Дом 125 м², газобетон, участок есть, ипотека одобрена",mgr:"safina",stage:3,
+   verdict:"Сделка идёт по плану. КП принято, клиент хочет обсудить планировку второго этажа. Встреча в офисе 14 ноября в 11:00.",
+   reco:"Подготовить к встрече два варианта планировки второго этажа и график работ с началом в апреле. Клиент упоминал, что для неё важен срок: показать, что успеваем к осени.",
+   tl:[["24 окт","Звонок, 12 мин","Обратилась по рекомендации. Ипотека уже одобрена на 8,5 млн ₽."],
+       ["30 окт","Telegram","Отправлено КП на 8,2 млн ₽."],
+       ["5 ноя","Звонок, 18 мин","КП устраивает, хочет поменять планировку второго этажа."],
+       ["8 ноя","Telegram","Договорились о встрече в офисе 14 ноября в 11:00.","good"]]},
+  {id:"pimenova",name:"Ольга Пименова",keys:["пименова","ольга"],state:"green",short:"Подписание договора 17 ноября",
+   about:"Дом 95 м², каркас, участок есть, оплата за свои",mgr:"safina",stage:4,
+   verdict:"Договор согласован, юрист клиента правки внёс. Подписание 17 ноября, предоплата 30%.",
+   reco:"За день до подписания напомнить о встрече и прислать финальную версию договора. После подписания назначить выезд геодезиста.",
+   tl:[["3 окт","Max","Заявка: каркасный дом 95 м² для постоянного проживания."],
+       ["10 окт","Встреча в офисе","Выбрала проект, обсудили комплектацию."],
+       ["28 окт","Max","Отправлен договор. Юрист клиента прислал 4 правки."],
+       ["11 ноя","Звонок, 6 мин","Правки приняты, подписание назначено на 17 ноября.","good"]]}
+];
+
+const byId=id=>CLIENTS.find(c=>c.id===id);
+const mgrById=id=>MANAGERS.find(m=>m.id===id);
+const esc=s=>String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+const cLink=c=>`<button class="link" data-client="${c.id}">${esc(c.name)}</button>`;
+
+/* ---------- Views & routing ---------- */
+const VIEWS=["assistant","clients","sales"];
+let selected="gromov";
+function show(view){
+  if(!VIEWS.includes(view)) view="assistant";
+  VIEWS.forEach(v=>{
+    document.getElementById("view-"+v).hidden=v!==view;
+    const b=document.getElementById("nav-"+v);
+    if(v===view) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
+  });
+  if(view==="clients") renderClients();
+}
+function go(view){ if(location.hash!=="#"+view) location.hash=view; else show(view); }
+window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
+document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>go(b.dataset.view)));
+document.addEventListener("click",e=>{
+  const c=e.target.closest("[data-client]");
+  if(c){ selected=c.dataset.client; go("clients"); renderClients(); return; }
+  const m=e.target.closest("[data-mgr]");
+  if(m){ go("assistant"); ask("Как работает "+mgrById(m.dataset.mgr).name+"?"); }
+});
+
+/* ---------- Clients ---------- */
+document.getElementById("badge").textContent=CLIENTS.filter(c=>c.state!=="green").length;
+function renderClients(){
+  const list=document.getElementById("clist");
+  list.innerHTML=CLIENTS.map(c=>`<button class="citem ${c.state}" role="option" aria-selected="${c.id===selected}" data-pick="${c.id}"><b>${esc(c.name)}</b><small>${esc(c.short)}</small></button>`).join("");
+  list.querySelectorAll("[data-pick]").forEach(b=>b.addEventListener("click",()=>{selected=b.dataset.pick;renderClients();}));
+  const c=byId(selected), m=mgrById(c.mgr);
+  document.getElementById("card").innerHTML=`
+    <div class="card-top"><div><h2>${esc(c.name)}</h2><p class="meta">${esc(c.about)}</p><p class="meta">Менеджер: ${esc(m.name)}</p></div><span class="pill ${c.state}">${STATUS[c.state]}</span></div>
+    <div class="stages">${STAGES.map((s,i)=>`<div class="stage ${i<c.stage?"done":i===c.stage?"now":""}">${s}</div>`).join("")}</div>
+    <div class="verdict ${c.state}"><b>Вердикт ИИ</b>${esc(c.verdict)}</div>
+    <div class="reco"><b>Рекомендация менеджеру</b>${esc(c.reco)}</div>
+    <div class="lbl">Хронология</div>
+    <ol class="timeline">${c.tl.map(t=>`<li class="${t[3]||""}"><small>${esc(t[0])}</small><b>${esc(t[1])}</b><span>${esc(t[2])}</span></li>`).join("")}</ol>`;
+}
+
+/* ---------- Sales ---------- */
+function renderSales(){
+  const total=MANAGERS.reduce((s,m)=>s+m.deals,0);
+  const sum=i=>MANAGERS.reduce((s,m)=>s+m.split[i],0);
+  const st=[["В работе",sum(0),"g","--green"],["Нужен контроль",sum(1),"y","--yellow"],["Риск потери",sum(2),"r","--red"]];
+  const maxDeals=Math.max(...MANAGERS.map(m=>m.deals));
+  const stuck=[["Сбор информации",2],["Расчёт сметы",5],["КП отправлено",3]];
+  const stuckMax=Math.max(...stuck.map(s=>s[1]));
+  const idle=MANAGERS.reduce((s,m)=>s+m.idle,0);
+  const dur=[["Заявка",0.5,1],["Сбор информации",4,5],["Расчёт сметы",11,5],["КП отправлено",8,7],["Договор",6,7]];
+  const durMax=12;
+  const scoreColor=s=>s>=8?"var(--accent)":s>=7?"var(--yellow)":"var(--red)";
+  const fmt=n=>String(n).replace(".",",");
+  document.getElementById("sales").innerHTML=`
+  <div class="row3">
+    <div class="box"><h3>Статусы клиентов</h3><p class="hint">${total} сделок в работе</p>
+      <div class="stack">${st.map(s=>`<div class="${s[2]}" style="flex:${s[1]}"></div>`).join("")}</div>
+      <div class="legend">${st.map(s=>`<span><i class="dot" style="background:var(${s[3]})"></i>${s[0]}</span><b>${s[1]}</b><span class="pct">${Math.round(s[1]/total*100)}%</span>`).join("")}</div>
+    </div>
+    <div class="box"><h3>Сделки по менеджерам</h3><p class="hint">Длина полосы: число сделок</p>
+      <div class="mgr-bars">${MANAGERS.map(m=>`<span>${esc(m.name)}</span><div style="display:flex"><div class="stack thin" style="margin:0;max-width:${m.deals/maxDeals*100}%">${m.split.map((v,i)=>`<div class="${"gyr"[i]}" style="flex:${v}"></div>`).join("")}</div></div><b>${m.deals}</b>`).join("")}</div>
+      <div class="mini-legend"><span><i class="g"></i>В работе</span><span><i class="y"></i>Нужен контроль</span><span><i class="r"></i>Риск потери</span></div>
+    </div>
+    <div class="box"><h3>Где зависают сделки</h3><p class="hint">${idle} сделок без движения больше 7 дней</p>
+      <div class="stuck">${stuck.map(s=>`<span>${s[0]}</span><div><div class="hbar" style="width:${s[1]/stuckMax*100}%"></div></div><b>${s[1]}</b>`).join("")}</div>
+    </div>
+  </div>
+  <div class="row4">
+    <div class="box"><div class="kpi">${total}</div><div class="cap">Сделок в работе</div></div>
+    <div class="box"><div class="kpi bad">${idle}</div><div class="cap">Без движения больше 7 дней</div></div>
+    <div class="box"><div class="kpi bad">4</div><div class="cap">Вопроса клиентов без ответа больше суток</div></div>
+    <div class="box"><div class="kpi bad">1 ч 12 мин</div><div class="cap">Средний первый ответ, норма 15 мин</div></div>
+  </div>
+  <div class="sec">Менеджеры</div>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Менеджер</th><th class="n">Сделок</th><th class="n">Первый ответ</th><th class="n">Без движения</th><th>Оценка разговоров</th><th class="n">До договора</th><th></th></tr></thead>
+    <tbody>${MANAGERS.map(m=>`<tr><td><button class="mgr-link" data-mgr="${m.id}" title="Спросить ассистента">${esc(m.name)}</button></td><td class="n">${m.deals}</td><td class="n">${m.first}</td><td class="n">${m.idle}</td>
+      <td><div class="score"><div class="track"><div class="fill" style="width:${m.score*10}%;background:${scoreColor(m.score)}"></div></div><span>${fmt(m.score)}</span></div></td>
+      <td class="n">${m.conv}%</td><td><span class="pill ${m.state}">${m.stateText}</span></td></tr>`).join("")}</tbody>
+  </table></div>
+  <div class="sec">Сколько дней сделка стоит на этапе</div>
+  <div class="dur">${dur.map(d=>{const over=d[1]>d[2];return `<div class="dur-row"><span>${d[0]}</span><div class="track"><div class="fill" style="width:${d[1]/durMax*100}%;background:${over?"var(--red)":"var(--accent)"}"></div></div><span class="v">${fmt(d[1])} дн. при норме ${d[2]}</span></div>`}).join("")}</div>`;
+}
+
+/* ---------- Assistant ---------- */
+const CHIPS=["Что у нас с Громовым?","Какие сделки зависли?","Как работает Игорь Климов?","Кому позвонить сегодня?","Что с Воронцовой?"];
+const chipsEl=document.getElementById("chips");
+chipsEl.innerHTML=CHIPS.map((c,i)=>`<button class="chip" type="button" data-chip="${i}">${c}</button>`).join("");
+chipsEl.addEventListener("click",e=>{const b=e.target.closest("[data-chip]");if(!b)return;chipsEl.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===b));ask(CHIPS[b.dataset.chip]);});
+document.getElementById("ask").addEventListener("submit",e=>{e.preventDefault();const q=document.getElementById("q");const v=q.value.trim();if(!v)return;q.value="";chipsEl.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));ask(v);});
+
+function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length];}
+function matches(words,keys){
+  return words.some(w=>w.length>=4&&keys.some(k=>{
+    if(w.startsWith(k)) return true;                       // громовым, сафиной
+    if(w.slice(0,3)!==k.slice(0,3)) return false;
+    return lev(w.slice(0,k.length+1),k)<=2 || lev(w.slice(0,k.length),k)<=1; // сафинна, климову
+  }));
+}
+function findEntity(q){
+  const words=q.toLowerCase().replace(/ё/g,"е").split(/[^a-zа-я]+/).filter(Boolean);
+  const surname=list=>list.find(x=>matches(words,[x.keys[0]]));
+  const anyKey=list=>list.find(x=>matches(words,x.keys));
+  return {client:surname(CLIENTS),mgr:surname(MANAGERS),clientAny:anyKey(CLIENTS),mgrAny:anyKey(MANAGERS),words};
+}
+
+function answerClient(c){
+  const m=mgrById(c.mgr);
+  return `<div class="head">${esc(c.name)} <span class="pill ${c.state}">${STATUS[c.state]}</span></div>
+  <p>${esc(c.about)}. Менеджер: ${esc(m.name)}. Этап: «${STAGES[c.stage]}».</p>
+  <div class="lbl">Что было</div><ul>${c.tl.map(t=>`<li>${esc(t[0])} · ${esc(t[1])}. ${esc(t[2])}</li>`).join("")}</ul>
+  <div class="lbl">${c.state==="green"?"Где мы сейчас":"Где проблема"}</div><p>${esc(c.verdict)}</p>
+  <div class="lbl">Что сделать</div><div class="todo">${esc(c.reco)}</div>
+  <button class="link" data-client="${c.id}">Открыть карточку клиента</button>`;
+}
+function answerMgr(m){
+  const probs=m.clients.map(byId);
+  return `<div class="head">${esc(m.name)} <span class="pill ${m.state}">${m.stateText}</span></div>
+  <ul><li>Сделок в работе: ${m.deals}</li><li>Первый ответ на заявку: ${m.first}</li><li>Сделок без движения больше 7 дней: ${m.idle}</li><li>Оценка разговоров: ${String(m.score).replace(".",",")} из 10</li><li>Доходят до договора: ${m.conv}%</li></ul>
+  <div class="lbl">Вывод</div><p>${esc(m.summary)}</p>
+  ${probs.length?`<div class="lbl">Проблемные клиенты</div><ul>${probs.map(c=>`<li>${cLink(c)}: ${esc(c.short.charAt(0).toLowerCase()+c.short.slice(1))}.</li>`).join("")}</ul>`:""}`;
+}
+function lineFor(c){return `<li>${cLink(c)}: ${esc(c.short.charAt(0).toLowerCase()+c.short.slice(1))}. Менеджер: ${esc(mgrById(c.mgr).name)}.</li>`;}
+function answerStuck(){
+  const list=["gromov","salikhov","akhmetov"].map(byId);
+  return `<div class="head">Зависшие сделки</div><p>Три сделки стоят больше недели. Причина одна: менеджер пообещал следующий шаг и не сделал его.</p><ul>${list.map(lineFor).join("")}</ul>`;
+}
+function answerCall(){
+  const list=["gromov","salikhov","kryukova","akhmetov"].map(byId);
+  return `<div class="head">Кому позвонить сегодня</div><p>Четыре клиента, по срочности. Начать стоит с тех, кто ждёт ответа дольше всех.</p><ul>${list.map(lineFor).join("")}</ul>`;
+}
+function answerTeam(){
+  return `<div class="head">Отдел продаж на 13 ноября</div>
+  <ul><li>55 сделок в работе, 6 под риском потери, 10 стоят больше недели.</li><li>Узкое место: расчёт сметы, 11 дней при норме 5.</li><li>Средний первый ответ 1 ч 12 мин при норме 15 мин.</li></ul>
+  <div class="lbl">По менеджерам</div><ul>${MANAGERS.map(m=>`<li><button class="link" data-mgr="${m.id}">${esc(m.name)}</button>: ${m.stateText.toLowerCase()}, до договора доходит ${m.conv}%.</li>`).join("")}</ul>`;
+}
+function answerUnknown(){
+  return `<p>В демо-данных такого клиента или менеджера нет.</p><p style="color:var(--muted)">Попробуйте спросить про ${CLIENTS.slice(0,4).map(c=>c.name.split(" ")[1]).join(", ")}, про менеджеров Сафину, Климова, Юсупова или про зависшие сделки.</p>`;
+}
+function route(q){
+  const e=findEntity(q);
+  const ql=q.toLowerCase();
+  if(e.client) return answerClient(e.client);
+  if(e.mgr) return answerMgr(e.mgr);
+  if(/завис|застр|стоят|без движ/.test(ql)) return answerStuck();
+  if(/позвон|звонит|набрать|срочн|сегодня/.test(ql)) return answerCall();
+  if(/отдел|сводк|итог|в целом|команд|менеджер/.test(ql)) return answerTeam();
+  if(e.clientAny) return answerClient(e.clientAny);
+  if(e.mgrAny) return answerMgr(e.mgrAny);
+  return answerUnknown();
+}
+
+const chat=document.getElementById("chat");
+let busy=false;
+function add(cls,html){const d=document.createElement("div");d.className=cls;d.innerHTML=html;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
+function ask(q){
+  if(busy) return;
+  busy=true;
+  const empty=document.getElementById("empty"); if(empty) empty.remove();
+  add("msg-user",esc(q));
+  const t=add("msg-bot typing","Читаю звонки и переписку…");
+  setTimeout(()=>{t.className="msg-bot";t.innerHTML=route(q);chat.scrollTop=chat.scrollHeight;busy=false;},1100);
+}
+
+renderSales();
+renderClients();
+show(location.hash.slice(1));
+</script>
+
+</body></html>

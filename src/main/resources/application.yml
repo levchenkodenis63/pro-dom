@@ -1,0 +1,73 @@
+# Все секреты — через переменные окружения (см. .env.example). Здесь только структура и значения по умолчанию.
+spring:
+  application:
+    name: prodom-assistant
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/prodom}
+    username: ${DB_USER:prodom}
+    password: ${DB_PASSWORD:prodom}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none        # схемой управляет Flyway
+  flyway:
+    enabled: true
+  task:
+    scheduling:
+      pool:
+        size: 4             # опрос Telegram, синхронизация CRM и сводка не должны ждать друг друга
+  modulith:
+    events:
+      republish-outstanding-events-on-restart: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,modulith
+
+prodom:
+  timezone: Europe/Samara
+
+  bitrix:
+    webhook-url: ${BITRIX_WEBHOOK_URL:}
+    application-token: ${BITRIX_APP_TOKEN:}
+    # STAGE_ID сделки в Битриксе -> этап ядра. Заполнить по итогам этапа 1.
+    stage-mapping:
+      NEW: REQUEST
+      PREPARATION: INFO_GATHERING
+      PREPAYMENT_INVOICE: ESTIMATE
+      EXECUTING: PROPOSAL_SENT
+      FINAL_INVOICE: CONTRACT
+      WON: WON
+      LOSE: LOST
+
+  crm:
+    sync-interval: PT5M
+
+  ai:
+    providers:
+      foreign:               # основная модель через OpenRouter (OpenAI-совместимый API)
+        base-url: ${AI_FOREIGN_BASE_URL:https://openrouter.ai/api}
+        api-key: ${AI_FOREIGN_API_KEY:}
+        model: ${AI_FOREIGN_MODEL:}
+        temperature: 0.2
+      russian:               # запасная российская модель с OpenAI-совместимым API
+        base-url: ${AI_RU_BASE_URL:}
+        api-key: ${AI_RU_API_KEY:}
+        model: ${AI_RU_MODEL:}
+        temperature: 0.2
+    assistant-provider: foreign
+    verdict-provider: foreign
+    fallback-provider: russian
+
+  telegram:
+    token: ${TELEGRAM_BOT_TOKEN:}
+    allowed-chat-ids: ${TELEGRAM_ALLOWED_CHAT_IDS:}
+    digest-cron: "0 0 8 * * MON-FRI"
+
+  web:
+    users:
+      - username: ${WEB_ADMIN_USER:admin}
+        password: ${WEB_ADMIN_PASSWORD_HASH:{noop}change-me}
+        admin: true

@@ -1,0 +1,140 @@
+package ru.prodom.assistant.ai;
+
+import org.springframework.stereotype.Component;
+import ru.prodom.assistant.core.SalesQueries;
+import ru.prodom.assistant.core.SalesViews.PersonKind;
+import ru.prodom.assistant.core.SalesViews.PersonName;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Обезличивание перед отправкой в модель: имена людей, телефоны и e-mail заменяются метками
+ * («Клиент_3», «Сотрудник_1», «Телефон_2»), а в ответе метки подставляются обратно.
+ *
+ * <p>Метки живут в пределах одного запроса к ассистенту: всё, что модель видит (вопрос, результаты инструментов),
+ * обезличивается одним и тем же словарём. Обратная подстановка даёт имя в именительном падеже — это нормально.
+ *
+ * <p>TODO: учесть адреса участков и другие персональные данные, если они встречаются в переписке.
+ */
+@Component
+public class Anonymizer {
+
+    private static final Pattern PHONE = Pattern.compile("(?:\\+7|8)[\\s\\-()]*\\d{3}[\\s\\-()]*\\d{3}[\\s\\-]*\\d{2}[\\s\\-]*\\d{2}");
+    private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+\\.[\\w.]+");
+    private static final Pattern TOKEN = Pattern.compile("(Клиент|Сотрудник|Телефон|Почта)_\\d+");
+    private static final Duration PEOPLE_TTL = Duration.ofMinutes(10);
+
+    private final SalesQueries queries;
+    private final ThreadLocal<Context> current = new ThreadLocal<>();
+    private volatile List<PersonPattern> people = List.of();
+    private volatile Instant peopleLoadedAt = Instant.EPOCH;
+
+    public Anonymizer(SalesQueries queries) {
+        this.queries = queries;
+    }
+
+    /** Выполнить действие в рамках одного словаря меток. */
+    public <T> T run(Supplier<T> action) {
+        boolean outer = current.get() == null;
+        if (outer) current.set(new Context());
+        try {
+            return action.get();
+        } finally {
+            if (outer) current.remove();
+        }
+    }
+
+    public String hide(String text) {
+        if (text == null || text.isEmpty()) return text;
+        Context ctx = context();
+        String result = text;
+        for (PersonPattern p : people()) {
+            Matcher m = p.pattern().matcher(result);
+            if (m.find()) {
+                String token = ctx.tokenFor(p.fullName(), p.kind() == PersonKind.CLIENT ? "Клиент" : "Сотрудник");
+                result = m.replaceAll(token);
+            }
+        }
+        result = replace(result, PHONE, "Телефон", ctx);
+        result = replace(result, EMAIL, "Почта", ctx);
+        return result;
+    }
+
+    public String restore(String text) {
+        if (text == null) return null;
+        Context ctx = context();
+        return TOKEN.matcher(text).replaceAll(m -> Matcher.quoteReplacement(ctx.real(m.group())));
+    }
+
+    /** Модель передаёт в инструмент метку или имя — вернуть реальное значение. */
+    public String resolve(String tokenOrValue) {
+        return tokenOrValue == null ? null : context().real(tokenOrValue.trim());
+    }
+
+    // ---------------------------------------------------------------------------------------------
+
+    private Context context() {
+        Context ctx = current.get();
+        if (ctx == null) throw new IllegalStateException("Обезличивание вызвано вне Anonymizer.run()");
+        return ctx;
+    }
+
+    private static String replace(String text, Pattern pattern, String prefix, Context ctx) {
+        return pattern.matcher(text).replaceAll(m -> Matcher.quoteReplacement(ctx.tokenFor(m.group(), prefix)));
+    }
+
+    private List<PersonPattern> people() {
+        if (Instant.now().isAfter(peopleLoadedAt.plus(PEOPLE_TTL))) {
+            people = queries.knownPeople().stream()
+                    .filter(p -> p.name() != null && !p.name().isBlank())
+                    .map(PersonPattern::of)
+                    .sorted(Comparator.comparingInt((PersonPattern p) -> p.fullName().length()).reversed())
+                    .toList();
+            peopleLoadedAt = Instant.now();
+        }
+        return people;
+    }
+
+    /**
+     * Ищет полное имя или фамилию (последнее слово, от 4 букв) в любом падеже: «Громов», «Громовым».
+     * Имена отдельно не ищем: у разных людей они часто совпадают.
+     */
+    private record PersonPattern(String fullName, PersonKind kind, Pattern pattern) {
+        static PersonPattern of(PersonName p) {
+            List<String> alternatives = new ArrayList<>();
+            alternatives.add(Pattern.quote(p.name()));
+            String[] words = p.name().trim().split("\\s+");
+            String surname = words[words.length - 1];
+            if (surname.length() >= 4) {
+                String stem = surname.length() > 5 ? surname.substring(0, surname.length() - 1) : surname;
+                alternatives.add(Pattern.quote(stem) + "\\p{L}{0,3}");
+            }
+            Pattern pattern = Pattern.compile("(?<!\\p{L})(?:" + String.join("|", alternatives) + ")(?!\\p{L})",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            return new PersonPattern(p.name(), p.kind(), pattern);
+        }
+    }
+
+    private static final class Context {
+        private final Map<String, String> realToToken = new HashMap<>();
+        private final Map<String, String> tokenToReal = new HashMap<>();
+        private final Map<String, Integer> counters = new HashMap<>();
+
+        String tokenFor(String real, String prefix) {
+            return realToToken.computeIfAbsent(real, r -> {
+                String token = prefix + "_" + counters.merge(prefix, 1, Integer::sum);
+                tokenToReal.put(token, r);
+                return token;
+            });
+        }
+
+        String real(String tokenOrValue) {
+            return tokenToReal.getOrDefault(tokenOrValue, tokenOrValue);
+        }
+    }
+}
