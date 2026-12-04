@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 import ru.prodom.assistant.core.SalesQueries;
 import ru.prodom.assistant.core.SalesViews.PersonKind;
 import ru.prodom.assistant.core.SalesViews.PersonName;
+import ru.prodom.assistant.core.Translit;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -26,7 +27,8 @@ public class Anonymizer {
 
     private static final Pattern PHONE = Pattern.compile("(?:\\+7|8)[\\s\\-()]*\\d{3}[\\s\\-()]*\\d{3}[\\s\\-]*\\d{2}[\\s\\-]*\\d{2}");
     private static final Pattern EMAIL = Pattern.compile("[\\w.+-]+@[\\w-]+\\.[\\w.]+");
-    private static final Pattern TOKEN = Pattern.compile("(Клиент|Сотрудник|Телефон|Почта)_\\d+");
+    // \p{L}{0,4} — допускаем склонение метки моделью («Клиента_1», «Клиенту_1»), чтобы обратная подстановка срабатывала.
+    private static final Pattern TOKEN = Pattern.compile("(Клиент|Сотрудник|Телефон|Почта)\\p{L}{0,4}_(\\d+)");
     private static final Duration PEOPLE_TTL = Duration.ofMinutes(10);
 
     private final SalesQueries queries;
@@ -68,7 +70,10 @@ public class Anonymizer {
     public String restore(String text) {
         if (text == null) return null;
         Context ctx = context();
-        return TOKEN.matcher(text).replaceAll(m -> Matcher.quoteReplacement(ctx.real(m.group())));
+        return TOKEN.matcher(text).replaceAll(m -> {
+            String base = m.group(1) + "_" + m.group(2); // «Клиента_1» → «Клиент_1»
+            return Matcher.quoteReplacement(ctx.real(base));
+        });
     }
 
     /** Модель передаёт в инструмент метку или имя — вернуть реальное значение. */
@@ -107,16 +112,24 @@ public class Anonymizer {
     private record PersonPattern(String fullName, PersonKind kind, Pattern pattern) {
         static PersonPattern of(PersonName p) {
             List<String> alternatives = new ArrayList<>();
-            alternatives.add(Pattern.quote(p.name()));
-            String[] words = p.name().trim().split("\\s+");
+            // Имя в исходном виде и в обоих написаниях (кириллица ↔ латиница): «Левченко» и «Levchenko» — один человек.
+            addNameAlternatives(alternatives, p.name());
+            addNameAlternatives(alternatives, Translit.toLatin(p.name()));
+            addNameAlternatives(alternatives, Translit.toCyrillic(p.name()));
+            Pattern pattern = Pattern.compile("(?<!\\p{L})(?:" + String.join("|", alternatives.stream().distinct().toList()) + ")(?!\\p{L})",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+            return new PersonPattern(p.name(), p.kind(), pattern);
+        }
+
+        private static void addNameAlternatives(List<String> out, String name) {
+            if (name == null || name.isBlank()) return;
+            out.add(Pattern.quote(name));
+            String[] words = name.trim().split("\\s+");
             String surname = words[words.length - 1];
             if (surname.length() >= 4) {
                 String stem = surname.length() > 5 ? surname.substring(0, surname.length() - 1) : surname;
-                alternatives.add(Pattern.quote(stem) + "\\p{L}{0,3}");
+                out.add(Pattern.quote(stem) + "\\p{L}{0,3}");
             }
-            Pattern pattern = Pattern.compile("(?<!\\p{L})(?:" + String.join("|", alternatives) + ")(?!\\p{L})",
-                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-            return new PersonPattern(p.name(), p.kind(), pattern);
         }
     }
 

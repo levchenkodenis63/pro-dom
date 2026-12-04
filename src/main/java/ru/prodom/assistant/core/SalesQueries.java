@@ -143,7 +143,12 @@ public class SalesQueries {
         if (query == null || query.isBlank()) return List.of();
         List<T> exactHits = exact.apply(query.trim());
         if (!exactHits.isEmpty()) return exactHits;
-        Map<T, Long> hits = stems(query).distinct()
+        // Полное совпадение в другом написании (кириллица ↔ латиница)
+        List<T> translitExact = exact.apply(Translit.toLatin(query.trim()));
+        if (!translitExact.isEmpty()) return translitExact;
+        Map<T, Long> hits = stems(query)
+                .flatMap(Translit::variants)
+                .distinct()
                 .flatMap(stem -> byPart.apply(stem).stream())
                 .collect(Collectors.groupingBy(Function.identity(), LinkedHashMap::new, Collectors.counting()));
         long best = hits.values().stream().mapToLong(Long::longValue).max().orElse(0);
