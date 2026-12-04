@@ -18,7 +18,10 @@ class BitrixClient {
     private final RestClient http;
 
     BitrixClient(BitrixProperties props, RestClient.Builder builder) {
-        this.http = builder.baseUrl(props.webhookUrl() == null ? "http://localhost" : props.webhookUrl()).build();
+        String baseUrl = props.webhookUrl();
+        // Пустой вебхук (не настроен) тоже считается отсутствием: иначе RestClient падает с "URI with undefined scheme".
+        if (baseUrl == null || baseUrl.isBlank()) baseUrl = "http://localhost";
+        this.http = builder.baseUrl(baseUrl).build();
     }
 
     JsonNode call(String method, Map<String, Object> params) {
