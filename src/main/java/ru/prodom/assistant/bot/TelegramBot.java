@@ -45,7 +45,7 @@ class TelegramBot {
     @Scheduled(cron = "${prodom.telegram.digest-cron:0 0 8 * * MON-FRI}", zone = "${prodom.timezone:Europe/Samara}")
     void morningDigest() {
         if (!props.enabled()) return;
-        String text = digest.build();
+        String text = toHtml(digest.build());
         props.allowedChatIds().forEach(chatId -> api.sendMessage(chatId, text));
     }
 
@@ -59,7 +59,7 @@ class TelegramBot {
             return;
         }
         if (text.equals("/digest")) {
-            api.sendMessage(chatId, digest.build());
+            api.sendMessage(chatId, toHtml(digest.build()));
             return;
         }
         api.sendTyping(chatId);

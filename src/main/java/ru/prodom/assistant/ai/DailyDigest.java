@@ -28,19 +28,24 @@ public class DailyDigest {
         List<StalledDeal> stalled = queries.stalledDeals(0);
         long atRisk = verdicts.withStatus(ClientStatus.AT_RISK).size();
 
-        String stalledText = stalled.isEmpty() ? "Зависших сделок нет."
+        String stalledText = stalled.isEmpty() ? "✅ Зависших сделок нет."
                 : stalled.stream().limit(5)
-                        .map(d -> "• %s — %s, %d дн. при норме %d (менеджер: %s)"
+                        .map(d -> "🔴 %s — %s, %d дн. при норме %d (менеджер: %s)"
                                 .formatted(d.clientName(), d.stage(), d.idleDays(), d.normDays(), d.managerName()))
                         .collect(Collectors.joining("\n"));
 
+        String stalledMark = s.stalledDeals() > 0 ? "🔴" : "✅";
+        String riskMark = atRisk > 0 ? "🔴" : "✅";
+
         return """
-                Доброе утро! Сводка по отделу продаж.
+                📊 Доброе утро! Сводка по отделу продаж.
 
-                Сделок в работе: %d, зависших: %d, под риском потери: %d.
+                ✅ Сделок в работе: **%d**
+                %s Зависших: **%d**
+                %s Под риском потери: **%d**
 
-                Кому позвонить сегодня:
+                📌 Кому позвонить сегодня:
                 %s
-                """.formatted(s.openDeals(), s.stalledDeals(), atRisk, stalledText);
+                """.formatted(s.openDeals(), stalledMark, s.stalledDeals(), riskMark, atRisk, stalledText);
     }
 }
