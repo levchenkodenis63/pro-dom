@@ -6,12 +6,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Service;
-import ru.prodom.assistant.ai.internal.ClientVerdict;
 import ru.prodom.assistant.ai.internal.ClientVerdictRepository;
 import ru.prodom.assistant.core.CoreEvents;
 import ru.prodom.assistant.core.SalesQueries;
 import ru.prodom.assistant.core.SalesViews.ClientCard;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.UUID;
@@ -75,9 +75,7 @@ class VerdictService {
                     .entity(VerdictDraft.class));
             return new VerdictDraft(d.status(), anonymizer.restore(d.verdict()), anonymizer.restore(d.recommendation()));
         });
-        ClientVerdict verdict = verdicts.findById(clientId).orElseGet(() -> new ClientVerdict(clientId));
-        verdict.update(draft.status(), draft.verdict(), draft.recommendation());
-        verdicts.save(verdict);
+        verdicts.upsert(clientId, draft.status().name(), draft.verdict(), draft.recommendation(), Instant.now());
         log.debug("Вердикт по клиенту {}: {}", clientId, draft.status());
     }
 
