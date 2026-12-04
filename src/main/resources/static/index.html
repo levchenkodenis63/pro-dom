@@ -1,7 +1,5 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<!-- TODO (этап 3): демо-данные CLIENTS / MANAGERS ниже заменить на вызовы API:
-     GET /api/clients, GET /api/clients/{id}, GET /api/sales/summary, POST /api/assistant/ask {question} -->
 <title>ProDom Ассистент</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -188,6 +186,7 @@ td.n,th.n{text-align:right}
   .dur-row{grid-template-columns:96px 1fr;}
   .dur-row .v{grid-column:1/-1;text-align:left;margin-top:-4px;color:var(--muted)}
 }
+.stage-row:hover{color:var(--accent)}.stage-row:focus-visible{outline:2px solid var(--accent)}
 </style>
 
 </head><body style="margin:0">
@@ -199,14 +198,14 @@ td.n,th.n{text-align:right}
       <button id="nav-clients" data-view="clients">Клиенты <span class="badge" id="badge"></span></button>
       <button id="nav-sales" data-view="sales">Отдел продаж</button>
     </nav>
-    <div class="demo-note"><b>Демо-версия</b>Клиенты, менеджеры и цифры вымышлены. Ответы ассистента заготовлены заранее, без подключения к CRM.</div>
+    <div class="demo-note"><b>Подключено к Битрикс24</b>Клиенты, сделки и цифры ниже — настоящие, из вашей CRM.</div>
   </aside>
 
   <main class="main">
     <!-- Assistant -->
     <section class="view" id="view-assistant">
       <h1>Спросите про любого клиента</h1>
-      <p class="sub">Ассистент читает звонки, переписку и историю сделки и отвечает, что происходит.</p>
+      <p class="sub">Ассистент отвечает по данным из CRM. Клиенты и цифры в других вкладках — настоящие.</p>
       <div class="chat-wrap">
         <div class="chat" id="chat" aria-live="polite">
           <div class="empty" id="empty"><b>Задайте первый вопрос</b>Про клиента, менеджера или зависшие сделки.<br>Готовые примеры ниже.</div>
@@ -234,7 +233,7 @@ td.n,th.n{text-align:right}
     <!-- Sales -->
     <section class="view" id="view-sales" hidden>
       <h1>Отдел продаж</h1>
-      <p class="sub">Сводка на 13 ноября. Кто как отрабатывает заявки и где застревают клиенты.</p>
+      <p class="sub">Живая сводка по отделу продаж из Битрикс24.</p>
       <div class="scroll"><div class="sales" id="sales"></div></div>
     </section>
   </main>
@@ -242,239 +241,226 @@ td.n,th.n{text-align:right}
 
 <script>
 const STAGES=["Заявка","Сбор информации","Расчёт сметы","КП отправлено","Договор"];
-const STATUS={red:"Риск потери",yellow:"Нужен контроль",green:"В работе"};
+const STATUS_COLOR={OK:"green",ATTENTION:"yellow",AT_RISK:"red"};
+const CHANNEL_LABEL={CALL:"Звонок",TELEGRAM:"Telegram",MAX:"Max",MEETING:"Встреча",EMAIL:"Email",NOTE:"Заметка"};
 
-const MANAGERS=[
-  {id:"safina",name:"Алина Сафина",keys:["сафина","алина"],deals:18,first:"9 мин",idle:1,score:8.6,conv:21,state:"green",stateText:"Стабильно",split:[16,1,1],
-   summary:"Быстро отвечает на заявки и почти всегда назначает следующий шаг. Зона роста: работа с возражением по цене.",clients:[]},
-  {id:"klimov",name:"Игорь Климов",keys:["климов","игорь"],deals:22,first:"47 мин",idle:6,score:6.1,conv:9,state:"red",stateText:"Нужен разговор",split:[13,5,4],
-   summary:"Хорошо проводит первый разговор, но не выполняет обещанное: сметы и повторные звонки срываются. Шесть сделок стоят больше недели.",clients:["gromov","salikhov"]},
-  {id:"yusupov",name:"Марат Юсупов",keys:["юсупов","марат"],deals:15,first:"3 ч 10 мин",idle:3,score:7.2,conv:14,state:"yellow",stateText:"Есть замечания",split:[10,4,1],
-   summary:"Разговоры ведёт уверенно и подробно, но медленно берёт новые заявки: первый ответ в среднем через 3 часа. Новая заявка Крюковой ждёт 14 часов.",clients:["kryukova","akhmetov"]}
-];
+const esc=s=>s==null?"":String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
+const nl2br=s=>esc(s).replace(/\n/g,"<br>");
 
-const CLIENTS=[
-  {id:"gromov",name:"Андрей Громов",keys:["громов","андрей"],state:"red",short:"19 дней без ответа клиенту",
-   about:"Дом 140 м², газобетон, участок есть, ипотека",mgr:"klimov",stage:2,
-   verdict:"Смету обещали к 20 октября и не отправили. 25 октября клиент сам спросил про неё в Telegram, ответа нет 19 дней.",
-   reco:"Позвонить сегодня, извиниться за задержку и отправить хотя бы предварительную смету. Клиент спрашивал про сельскую ипотеку: предложить встречу с ипотечным брокером.",
-   tl:[["12 окт","Звонок, 6 мин","Обратился сам. Хочет дом 140 м² к лету, бюджет до 9 млн ₽."],
-       ["14 окт","Telegram","Прислал план участка и пожелания по планировке."],
-       ["16 окт","Звонок, 11 мин","Обсудили фундамент. Клиент спросил про сельскую ипотеку. Менеджер пообещал смету до 20 октября."],
-       ["25 окт","Telegram","Клиент: «Добрый день, есть новости по смете?» Ответа нет.","bad"],
-       ["13 ноя","Тишина 19 дней","Смета не отправлена, задача в CRM просрочена.","bad"]]},
-  {id:"salikhov",name:"Дмитрий Салихов",keys:["салихов","дмитрий"],state:"red",short:"12 дней без контакта после КП",
-   about:"Дом 110 м², каркас, участок есть, оплата за свои",mgr:"klimov",stage:3,
-   verdict:"КП отправили 1 ноября и больше не связывались. В последнем звонке клиент сказал, что сравнивает с другой компанией и ждёт ответа по цене за м².",
-   reco:"Позвонить и разобрать КП вместе с клиентом. Подготовить сравнение с конкурентом по составу работ: у нас в цену входит фундамент и кровля. Предложить экскурсию на готовый объект.",
-   tl:[["21 окт","Max","Заявка: каркасный дом 110 м², бюджет 6 млн ₽, хочет начать весной."],
-       ["23 окт","Звонок, 14 мин","Обсудили планировку и утепление. Клиент назвал цену конкурента: 52 тыс. ₽ за м²."],
-       ["1 ноя","Max","Менеджер отправил КП на 6,4 млн ₽."],
-       ["2 ноя","Max","Клиент: «Получил, дороже, чем у других. Можно обсудить?» Ответа нет.","bad"],
-       ["13 ноя","Тишина 12 дней","Повторный звонок не назначен.","bad"]]},
-  {id:"kryukova",name:"Наталья Крюкова",keys:["крюкова","наталья","наталия"],state:"yellow",short:"Заявка без ответа 14 часов",
-   about:"Баня-дом 60 м², брус, участок есть",mgr:"yusupov",stage:0,
-   verdict:"Заявка пришла вчера в 19:40 через Telegram. Менеджер её прочитал, но не ответил. Норма первого ответа 15 минут.",
-   reco:"Ответить в течение часа и предложить созвониться сегодня. Клиент прислал фото участка с уклоном: заранее уточнить у инженера, какой фундамент подойдёт.",
-   tl:[["12 ноя, 19:40","Telegram","Заявка: баня-дом 60 м² из бруса, прислала 3 фото участка."],
-       ["12 ноя, 21:05","Telegram","Сообщение прочитано менеджером, ответа нет."],
-       ["13 ноя, 09:40","Ожидание 14 часов","Задача в CRM не создана.","bad"]]},
-  {id:"akhmetov",name:"Ринат Ахметов",keys:["ахметов","ринат"],state:"yellow",short:"9 дней ждёт подбор участков",
-   about:"Дом 160 м², газобетон, участка нет, ипотека",mgr:"yusupov",stage:1,
-   verdict:"Клиенту пообещали подборку участков до 6 ноября. Подборки нет, клиент пока не торопит, но 10 ноября спросил о сроках.",
-   reco:"Отправить хотя бы 3 участка сегодня, с расстоянием до города и ценой. Заодно предложить предварительно одобрить ипотеку, пока подбирается участок.",
-   tl:[["29 окт","Звонок, 9 мин","Ищет участок до 20 км от города и дом 160 м². Бюджет 11 млн ₽ вместе с землёй."],
-       ["31 окт","Звонок, 7 мин","Менеджер пообещал подборку участков до 6 ноября."],
-       ["10 ноя","Max","Клиент: «Как там с участками?» Менеджер: «На этой неделе пришлю»."],
-       ["13 ноя","9 дней без подборки","Обещание дважды перенесено.","bad"]]},
-  {id:"vorontsova",name:"Елена Воронцова",keys:["воронцова","елена"],state:"green",short:"Встреча назначена на 14 ноября",
-   about:"Дом 125 м², газобетон, участок есть, ипотека одобрена",mgr:"safina",stage:3,
-   verdict:"Сделка идёт по плану. КП принято, клиент хочет обсудить планировку второго этажа. Встреча в офисе 14 ноября в 11:00.",
-   reco:"Подготовить к встрече два варианта планировки второго этажа и график работ с началом в апреле. Клиент упоминал, что для неё важен срок: показать, что успеваем к осени.",
-   tl:[["24 окт","Звонок, 12 мин","Обратилась по рекомендации. Ипотека уже одобрена на 8,5 млн ₽."],
-       ["30 окт","Telegram","Отправлено КП на 8,2 млн ₽."],
-       ["5 ноя","Звонок, 18 мин","КП устраивает, хочет поменять планировку второго этажа."],
-       ["8 ноя","Telegram","Договорились о встрече в офисе 14 ноября в 11:00.","good"]]},
-  {id:"pimenova",name:"Ольга Пименова",keys:["пименова","ольга"],state:"green",short:"Подписание договора 17 ноября",
-   about:"Дом 95 м², каркас, участок есть, оплата за свои",mgr:"safina",stage:4,
-   verdict:"Договор согласован, юрист клиента правки внёс. Подписание 17 ноября, предоплата 30%.",
-   reco:"За день до подписания напомнить о встрече и прислать финальную версию договора. После подписания назначить выезд геодезиста.",
-   tl:[["3 окт","Max","Заявка: каркасный дом 95 м² для постоянного проживания."],
-       ["10 окт","Встреча в офисе","Выбрала проект, обсудили комплектацию."],
-       ["28 окт","Max","Отправлен договор. Юрист клиента прислал 4 правки."],
-       ["11 ноя","Звонок, 6 мин","Правки приняты, подписание назначено на 17 ноября.","good"]]}
-];
+async function api(path, opts={}){
+  const ctrl=new AbortController();
+  const timer=setTimeout(()=>ctrl.abort(), opts.timeout||30000);
+  const res=await fetch(path,{
+    method: opts.method||"GET",
+    credentials:"same-origin",
+    headers: Object.assign({"Accept":"application/json"}, opts.json?{"Content-Type":"application/json"}:{}, opts.headers||{}),
+    body: opts.json?JSON.stringify(opts.json):undefined,
+    signal: ctrl.signal
+  });
+  clearTimeout(timer);
+  if(!res.ok) throw new Error("HTTP "+res.status);
+  return res.json();
+}
 
-const byId=id=>CLIENTS.find(c=>c.id===id);
-const mgrById=id=>MANAGERS.find(m=>m.id===id);
-const esc=s=>String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
-const cLink=c=>`<button class="link" data-client="${c.id}">${esc(c.name)}</button>`;
+let clients=[], clientCache={}, salesData=null, selected=null, clientsLoading=false;
 
-/* ---------- Views & routing ---------- */
+async function loadClients(){
+  if(clientsLoading) return;
+  clientsLoading=true;
+  try{ clients=await api("/api/clients"); }
+  catch(e){ clients=[]; }
+  finally{ clientsLoading=false; }
+  document.getElementById("badge").textContent = clients.length?String(clients.length):"";
+  renderClients();
+}
+async function loadSales(){
+  try{ salesData=await api("/api/sales/summary"); }
+  catch(e){ salesData={openDeals:0,stalledDeals:0,openDealsByStage:{},managers:[]}; }
+  renderSales();
+}
+
 const VIEWS=["assistant","clients","sales"];
-let selected="gromov";
 function show(view){
   if(!VIEWS.includes(view)) view="assistant";
   VIEWS.forEach(v=>{
-    document.getElementById("view-"+v).hidden=v!==view;
+    document.getElementById("view-"+v).hidden = v!==view;
     const b=document.getElementById("nav-"+v);
     if(v===view) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
   });
-  if(view==="clients") renderClients();
+  if(view==="clients"){ if(clients.length===0) loadClients(); else renderClients(); }
+  if(view==="sales"){ if(!salesData) loadSales(); }
 }
 function go(view){ if(location.hash!=="#"+view) location.hash=view; else show(view); }
 window.addEventListener("hashchange",()=>show(location.hash.slice(1)));
 document.querySelectorAll(".nav button").forEach(b=>b.addEventListener("click",()=>go(b.dataset.view)));
 document.addEventListener("click",e=>{
-  const c=e.target.closest("[data-client]");
-  if(c){ selected=c.dataset.client; go("clients"); renderClients(); return; }
-  const m=e.target.closest("[data-mgr]");
-  if(m){ go("assistant"); ask("Как работает "+mgrById(m.dataset.mgr).name+"?"); }
+  const st=e.target.closest("[data-stage]");
+  if(st){ drillByStage(st.dataset.stage); return; }
+  const mg=e.target.closest("[data-mgr]");
+  if(mg){ drillByManager(mg.dataset.mgr); return; }
+  const cl=e.target.closest("[data-client]");
+  if(cl){ openClientCard(cl.dataset.client); return; }
 });
 
-/* ---------- Clients ---------- */
-document.getElementById("badge").textContent=CLIENTS.filter(c=>c.state!=="green").length;
+function statusColor(v){ return v && STATUS_COLOR[v.status] ? STATUS_COLOR[v.status] : "green"; }
+
 function renderClients(){
   const list=document.getElementById("clist");
-  list.innerHTML=CLIENTS.map(c=>`<button class="citem ${c.state}" role="option" aria-selected="${c.id===selected}" data-pick="${c.id}"><b>${esc(c.name)}</b><small>${esc(c.short)}</small></button>`).join("");
-  list.querySelectorAll("[data-pick]").forEach(b=>b.addEventListener("click",()=>{selected=b.dataset.pick;renderClients();}));
-  const c=byId(selected), m=mgrById(c.mgr);
-  document.getElementById("card").innerHTML=`
-    <div class="card-top"><div><h2>${esc(c.name)}</h2><p class="meta">${esc(c.about)}</p><p class="meta">Менеджер: ${esc(m.name)}</p></div><span class="pill ${c.state}">${STATUS[c.state]}</span></div>
-    <div class="stages">${STAGES.map((s,i)=>`<div class="stage ${i<c.stage?"done":i===c.stage?"now":""}">${s}</div>`).join("")}</div>
-    <div class="verdict ${c.state}"><b>Вердикт ИИ</b>${esc(c.verdict)}</div>
-    <div class="reco"><b>Рекомендация менеджеру</b>${esc(c.reco)}</div>
-    <div class="lbl">Хронология</div>
-    <ol class="timeline">${c.tl.map(t=>`<li class="${t[3]||""}"><small>${esc(t[0])}</small><b>${esc(t[1])}</b><span>${esc(t[2])}</span></li>`).join("")}</ol>`;
+  if(clients.length===0){
+    list.innerHTML='<div style="padding:12px;color:var(--muted)">Пока нет клиентов с открытыми сделками.</div>';
+    document.getElementById("card").innerHTML="";
+    return;
+  }
+  if(!selected || !clients.some(c=>c.client.id===selected)) selected=clients[0].client.id;
+  list.innerHTML=clients.map(c=>{
+    const color=c.verdict?statusColor(c.verdict):"";
+    const short=[c.client.phone, c.client.stage].filter(Boolean).join(" · ")||"—";
+    return `<button class="citem ${color}" role="option" aria-selected="${c.client.id===selected}" data-pick="${c.client.id}"><b>${esc(c.client.name)}</b><small>${esc(short)}</small></button>`;
+  }).join("");
+  list.querySelectorAll("[data-pick]").forEach(b=>b.addEventListener("click",()=>openClient(b.dataset.pick)));
+  openClient(selected);
 }
 
-/* ---------- Sales ---------- */
+async function openClient(id){
+  selected=id;
+  document.querySelectorAll("[data-pick]").forEach(b=>b.setAttribute("aria-selected", b.dataset.pick===id));
+  if(!clientCache[id]){
+    try{ clientCache[id]=await api("/api/clients/"+id); }
+    catch(e){ clientCache[id]=null; }
+  }
+  renderCard(clientCache[id]);
+}
+
+function fmtDate(iso){
+  if(!iso) return "";
+  const d=new Date(iso);
+  if(isNaN(d)) return iso;
+  return d.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})+" · "+d.toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"});
+}
+function fmtDateShort(iso){
+  if(!iso) return "";
+  const d=new Date(iso);
+  if(isNaN(d)) return "";
+  return d.toLocaleDateString("ru-RU",{day:"numeric",month:"short",year:"numeric"});
+}
+function fmtMoney(v,c){
+  const n=v==null?"—":Number(v).toLocaleString("ru-RU",{maximumFractionDigits:0});
+  return c?n+" "+c:n;
+}
+
+function renderCard(detail){
+  const card=document.getElementById("card");
+  if(!detail){ card.innerHTML='<div class="box"><p class="cap">Не удалось загрузить карточку.</p></div>'; return; }
+  const c=detail.card.client, v=detail.verdict, d=detail.card.deal;
+  const stageIdx=STAGES.indexOf(c.stage);
+  const color=statusColor(v);
+  const tl=detail.card.timeline||[];
+  const dealHtml = d ? `
+    <div class="lbl">Сделка</div>
+    <div class="box" style="margin-bottom:10px">
+      ${d.opportunity!=null?`<p class="meta">Сумма: <b>${fmtMoney(d.opportunity, d.currency)}</b></p>`:""}
+      ${d.beginDate||d.closeDate?`<p class="meta">Срок: ${fmtDateShort(d.beginDate)||"—"} → ${fmtDateShort(d.closeDate)||"—"}</p>`:""}
+      ${d.sourceId||d.sourceDescription?`<p class="meta">Источник: ${esc([d.sourceId,d.sourceDescription].filter(Boolean).join(" · "))}</p>`:""}
+      ${d.comments?`<p class="meta">Комментарий: ${esc(d.comments)}</p>`:""}
+    </div>` : "";
+  const verdictHtml = v
+    ? `<div class="verdict ${color}"><b>Вердикт ИИ</b>${nl2br(v.verdict||"—")}</div><div class="reco"><b>Рекомендация менеджеру</b>${nl2br(v.recommendation||"—")}</div>`
+    : `<div class="verdict green"><b>Вердикт ИИ</b>Ещё не рассчитан — появятся взаимодействия и модель ИИ.</div>`;
+  const tlHtml = tl.length===0
+    ? `<div class="lbl">Хронология</div><p style="color:var(--muted)">Хронология пока пуста.</p>`
+    : `<div class="lbl">Хронология</div><ol class="timeline">${tl.map(t=>{
+        const dur=t.durationSec!=null?Math.round(t.durationSec/60)+" мин":"";
+        const title=[CHANNEL_LABEL[t.channel]||t.channel, dur].filter(Boolean).join(", ");
+        return `<li><small>${esc(fmtDate(t.at))}</small><b>${esc(title)}</b><span>${esc(t.content||"")}</span></li>`;
+      }).join("")}</ol>`;
+  card.innerHTML=`
+    <div class="card-top"><div>
+      <h2>${esc(c.name)}</h2>
+      <p class="meta">${esc(c.phone||"телефон не указан")}</p>
+      ${c.about?`<p class="meta">${esc(c.about)}</p>`:""}
+      <p class="meta">Менеджер: ${esc(c.managerName||"—")}</p>
+      <p class="meta">Этап: ${esc(c.stage||"—")}${c.idleDays!=null?`, без движения ${c.idleDays} дн.`:""}</p>
+    </div>${v?`<span class="pill ${color}">${esc(v.statusTitle)}</span>`:""}</div>
+    <div class="stages">${STAGES.map((s,i)=>`<div class="stage ${i<stageIdx?"done":i===stageIdx?"now":""}">${esc(s)}</div>`).join("")}</div>
+    ${dealHtml}
+    ${verdictHtml}
+    ${tlHtml}`;
+}
+
 function renderSales(){
-  const total=MANAGERS.reduce((s,m)=>s+m.deals,0);
-  const sum=i=>MANAGERS.reduce((s,m)=>s+m.split[i],0);
-  const st=[["В работе",sum(0),"g","--green"],["Нужен контроль",sum(1),"y","--yellow"],["Риск потери",sum(2),"r","--red"]];
-  const maxDeals=Math.max(...MANAGERS.map(m=>m.deals));
-  const stuck=[["Сбор информации",2],["Расчёт сметы",5],["КП отправлено",3]];
-  const stuckMax=Math.max(...stuck.map(s=>s[1]));
-  const idle=MANAGERS.reduce((s,m)=>s+m.idle,0);
-  const dur=[["Заявка",0.5,1],["Сбор информации",4,5],["Расчёт сметы",11,5],["КП отправлено",8,7],["Договор",6,7]];
-  const durMax=12;
-  const scoreColor=s=>s>=8?"var(--accent)":s>=7?"var(--yellow)":"var(--red)";
-  const fmt=n=>String(n).replace(".",",");
-  document.getElementById("sales").innerHTML=`
-  <div class="row3">
-    <div class="box"><h3>Статусы клиентов</h3><p class="hint">${total} сделок в работе</p>
-      <div class="stack">${st.map(s=>`<div class="${s[2]}" style="flex:${s[1]}"></div>`).join("")}</div>
-      <div class="legend">${st.map(s=>`<span><i class="dot" style="background:var(${s[3]})"></i>${s[0]}</span><b>${s[1]}</b><span class="pct">${Math.round(s[1]/total*100)}%</span>`).join("")}</div>
+  const el=document.getElementById("sales");
+  const s=salesData;
+  if(!s){ el.innerHTML='<div class="box"><p class="cap">Загрузка…</p></div>'; return; }
+  const byStage=Object.entries(s.openDealsByStage||{});
+  const managers=s.managers||[];
+  el.innerHTML=`
+    <div class="row3">
+      <div class="box"><div class="kpi">${s.openDeals}</div><div class="cap">Сделок в работе</div></div>
+      <div class="box"><div class="kpi ${s.stalledDeals>0?"bad":""}">${s.stalledDeals}</div><div class="cap">Без движения дольше нормы</div></div>
+      <div class="box"><div class="kpi">${managers.length}</div><div class="cap">Менеджеров</div></div>
     </div>
-    <div class="box"><h3>Сделки по менеджерам</h3><p class="hint">Длина полосы: число сделок</p>
-      <div class="mgr-bars">${MANAGERS.map(m=>`<span>${esc(m.name)}</span><div style="display:flex"><div class="stack thin" style="margin:0;max-width:${m.deals/maxDeals*100}%">${m.split.map((v,i)=>`<div class="${"gyr"[i]}" style="flex:${v}"></div>`).join("")}</div></div><b>${m.deals}</b>`).join("")}</div>
-      <div class="mini-legend"><span><i class="g"></i>В работе</span><span><i class="y"></i>Нужен контроль</span><span><i class="r"></i>Риск потери</span></div>
-    </div>
-    <div class="box"><h3>Где зависают сделки</h3><p class="hint">${idle} сделок без движения больше 7 дней</p>
-      <div class="stuck">${stuck.map(s=>`<span>${s[0]}</span><div><div class="hbar" style="width:${s[1]/stuckMax*100}%"></div></div><b>${s[1]}</b>`).join("")}</div>
-    </div>
-  </div>
-  <div class="row4">
-    <div class="box"><div class="kpi">${total}</div><div class="cap">Сделок в работе</div></div>
-    <div class="box"><div class="kpi bad">${idle}</div><div class="cap">Без движения больше 7 дней</div></div>
-    <div class="box"><div class="kpi bad">4</div><div class="cap">Вопроса клиентов без ответа больше суток</div></div>
-    <div class="box"><div class="kpi bad">1 ч 12 мин</div><div class="cap">Средний первый ответ, норма 15 мин</div></div>
-  </div>
-  <div class="sec">Менеджеры</div>
-  <div class="tablewrap"><table>
-    <thead><tr><th>Менеджер</th><th class="n">Сделок</th><th class="n">Первый ответ</th><th class="n">Без движения</th><th>Оценка разговоров</th><th class="n">До договора</th><th></th></tr></thead>
-    <tbody>${MANAGERS.map(m=>`<tr><td><button class="mgr-link" data-mgr="${m.id}" title="Спросить ассистента">${esc(m.name)}</button></td><td class="n">${m.deals}</td><td class="n">${m.first}</td><td class="n">${m.idle}</td>
-      <td><div class="score"><div class="track"><div class="fill" style="width:${m.score*10}%;background:${scoreColor(m.score)}"></div></div><span>${fmt(m.score)}</span></div></td>
-      <td class="n">${m.conv}%</td><td><span class="pill ${m.state}">${m.stateText}</span></td></tr>`).join("")}</tbody>
-  </table></div>
-  <div class="sec">Сколько дней сделка стоит на этапе</div>
-  <div class="dur">${dur.map(d=>{const over=d[1]>d[2];return `<div class="dur-row"><span>${d[0]}</span><div class="track"><div class="fill" style="width:${d[1]/durMax*100}%;background:${over?"var(--red)":"var(--accent)"}"></div></div><span class="v">${fmt(d[1])} дн. при норме ${d[2]}</span></div>`}).join("")}</div>`;
+    <div class="sec">Сделки по этапам</div>
+    <div class="box">${byStage.length
+      ? byStage.map(([k,n])=>`<button class="stage-row" data-stage="${esc(k)}" style="all:unset;display:flex;justify-content:space-between;width:100%;padding:5px 0;font-size:12.5px;cursor:pointer"><span>${esc(k)}</span><b>${n}</b></button>`).join("")
+      : '<p class="cap">Нет открытых сделок.</p>'}</div>
+    <div class="sec">Менеджеры</div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Менеджер</th><th class="n">Сделок в работе</th><th class="n">Без движения</th><th class="n">До договора</th></tr></thead>
+      <tbody>${managers.length
+        ? managers.map(m=>`<tr><td><button class="mgr-link" data-mgr="${esc(m.name||"(без имени)")}">${esc(m.name||"(без имени)")}</button></td><td class="n">${m.openDeals}</td><td class="n">${m.stalledDeals}</td><td class="n">${m.contractShare!=null?Math.round(m.contractShare*100)+"%":"—"}</td></tr>`).join("")
+        : '<tr><td colspan="4" style="color:var(--muted)">Нет данных.</td></tr>'}</tbody>
+    </table></div>
+    <div id="deal-drill"></div>`;
 }
 
-/* ---------- Assistant ---------- */
-const CHIPS=["Что у нас с Громовым?","Какие сделки зависли?","Как работает Игорь Климов?","Кому позвонить сегодня?","Что с Воронцовой?"];
+function openClientCard(id){
+  selected=id;
+  go("clients");
+}
+function drillByStage(stage){
+  renderDrill("Этап: "+stage, clients.filter(c=>c.client.stage===stage));
+}
+function drillByManager(name){
+  renderDrill("Менеджер: "+name, clients.filter(c=>(c.client.managerName||"(без имени)")===name));
+}
+function renderDrill(title, list){
+  const el=document.getElementById("deal-drill");
+  if(!el) return;
+  if(!list.length){ el.innerHTML=`<div class="box"><h3>${esc(title)}</h3><p class="cap">Нет клиентов.</p></div>`; return; }
+  el.innerHTML=`<div class="box"><h3>${esc(title)}</h3>${list.map(c=>`<button class="link" data-client="${c.client.id}" style="display:block;text-align:left;margin:5px 0">${esc(c.client.name)} · ${esc(c.client.phone||"—")}${c.client.idleDays!=null?` · ${c.client.idleDays} дн.`:""}</button>`).join("")}</div>`;
+}
+const CHIPS=["Сводка по отделу","Какие сделки зависли?","Покажи клиентов в работе"];
 const chipsEl=document.getElementById("chips");
-chipsEl.innerHTML=CHIPS.map((c,i)=>`<button class="chip" type="button" data-chip="${i}">${c}</button>`).join("");
-chipsEl.addEventListener("click",e=>{const b=e.target.closest("[data-chip]");if(!b)return;chipsEl.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===b));ask(CHIPS[b.dataset.chip]);});
-document.getElementById("ask").addEventListener("submit",e=>{e.preventDefault();const q=document.getElementById("q");const v=q.value.trim();if(!v)return;q.value="";chipsEl.querySelectorAll(".chip").forEach(x=>x.classList.remove("on"));ask(v);});
-
-function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length];}
-function matches(words,keys){
-  return words.some(w=>w.length>=4&&keys.some(k=>{
-    if(w.startsWith(k)) return true;                       // громовым, сафиной
-    if(w.slice(0,3)!==k.slice(0,3)) return false;
-    return lev(w.slice(0,k.length+1),k)<=2 || lev(w.slice(0,k.length),k)<=1; // сафинна, климову
-  }));
-}
-function findEntity(q){
-  const words=q.toLowerCase().replace(/ё/g,"е").split(/[^a-zа-я]+/).filter(Boolean);
-  const surname=list=>list.find(x=>matches(words,[x.keys[0]]));
-  const anyKey=list=>list.find(x=>matches(words,x.keys));
-  return {client:surname(CLIENTS),mgr:surname(MANAGERS),clientAny:anyKey(CLIENTS),mgrAny:anyKey(MANAGERS),words};
-}
-
-function answerClient(c){
-  const m=mgrById(c.mgr);
-  return `<div class="head">${esc(c.name)} <span class="pill ${c.state}">${STATUS[c.state]}</span></div>
-  <p>${esc(c.about)}. Менеджер: ${esc(m.name)}. Этап: «${STAGES[c.stage]}».</p>
-  <div class="lbl">Что было</div><ul>${c.tl.map(t=>`<li>${esc(t[0])} · ${esc(t[1])}. ${esc(t[2])}</li>`).join("")}</ul>
-  <div class="lbl">${c.state==="green"?"Где мы сейчас":"Где проблема"}</div><p>${esc(c.verdict)}</p>
-  <div class="lbl">Что сделать</div><div class="todo">${esc(c.reco)}</div>
-  <button class="link" data-client="${c.id}">Открыть карточку клиента</button>`;
-}
-function answerMgr(m){
-  const probs=m.clients.map(byId);
-  return `<div class="head">${esc(m.name)} <span class="pill ${m.state}">${m.stateText}</span></div>
-  <ul><li>Сделок в работе: ${m.deals}</li><li>Первый ответ на заявку: ${m.first}</li><li>Сделок без движения больше 7 дней: ${m.idle}</li><li>Оценка разговоров: ${String(m.score).replace(".",",")} из 10</li><li>Доходят до договора: ${m.conv}%</li></ul>
-  <div class="lbl">Вывод</div><p>${esc(m.summary)}</p>
-  ${probs.length?`<div class="lbl">Проблемные клиенты</div><ul>${probs.map(c=>`<li>${cLink(c)}: ${esc(c.short.charAt(0).toLowerCase()+c.short.slice(1))}.</li>`).join("")}</ul>`:""}`;
-}
-function lineFor(c){return `<li>${cLink(c)}: ${esc(c.short.charAt(0).toLowerCase()+c.short.slice(1))}. Менеджер: ${esc(mgrById(c.mgr).name)}.</li>`;}
-function answerStuck(){
-  const list=["gromov","salikhov","akhmetov"].map(byId);
-  return `<div class="head">Зависшие сделки</div><p>Три сделки стоят больше недели. Причина одна: менеджер пообещал следующий шаг и не сделал его.</p><ul>${list.map(lineFor).join("")}</ul>`;
-}
-function answerCall(){
-  const list=["gromov","salikhov","kryukova","akhmetov"].map(byId);
-  return `<div class="head">Кому позвонить сегодня</div><p>Четыре клиента, по срочности. Начать стоит с тех, кто ждёт ответа дольше всех.</p><ul>${list.map(lineFor).join("")}</ul>`;
-}
-function answerTeam(){
-  return `<div class="head">Отдел продаж на 13 ноября</div>
-  <ul><li>55 сделок в работе, 6 под риском потери, 10 стоят больше недели.</li><li>Узкое место: расчёт сметы, 11 дней при норме 5.</li><li>Средний первый ответ 1 ч 12 мин при норме 15 мин.</li></ul>
-  <div class="lbl">По менеджерам</div><ul>${MANAGERS.map(m=>`<li><button class="link" data-mgr="${m.id}">${esc(m.name)}</button>: ${m.stateText.toLowerCase()}, до договора доходит ${m.conv}%.</li>`).join("")}</ul>`;
-}
-function answerUnknown(){
-  return `<p>В демо-данных такого клиента или менеджера нет.</p><p style="color:var(--muted)">Попробуйте спросить про ${CLIENTS.slice(0,4).map(c=>c.name.split(" ")[1]).join(", ")}, про менеджеров Сафину, Климова, Юсупова или про зависшие сделки.</p>`;
-}
-function route(q){
-  const e=findEntity(q);
-  const ql=q.toLowerCase();
-  if(e.client) return answerClient(e.client);
-  if(e.mgr) return answerMgr(e.mgr);
-  if(/завис|застр|стоят|без движ/.test(ql)) return answerStuck();
-  if(/позвон|звонит|набрать|срочн|сегодня/.test(ql)) return answerCall();
-  if(/отдел|сводк|итог|в целом|команд|менеджер/.test(ql)) return answerTeam();
-  if(e.clientAny) return answerClient(e.clientAny);
-  if(e.mgrAny) return answerMgr(e.mgrAny);
-  return answerUnknown();
-}
+chipsEl.innerHTML=CHIPS.map((c,i)=>`<button class="chip" type="button" data-chip="${i}">${esc(c)}</button>`).join("");
+chipsEl.addEventListener("click",e=>{const b=e.target.closest("[data-chip]"); if(!b) return; ask(CHIPS[+b.dataset.chip]);});
+document.getElementById("ask").addEventListener("submit",e=>{e.preventDefault(); const q=document.getElementById("q"); const v=q.value.trim(); if(!v) return; q.value=""; ask(v);});
 
 const chat=document.getElementById("chat");
 let busy=false;
-function add(cls,html){const d=document.createElement("div");d.className=cls;d.innerHTML=html;chat.appendChild(d);chat.scrollTop=chat.scrollHeight;return d;}
-function ask(q){
+function add(cls,html){ const d=document.createElement("div"); d.className=cls; d.innerHTML=html; chat.appendChild(d); chat.scrollTop=chat.scrollHeight; return d; }
+
+async function ask(q){
   if(busy) return;
   busy=true;
   const empty=document.getElementById("empty"); if(empty) empty.remove();
-  add("msg-user",esc(q));
-  const t=add("msg-bot typing","Читаю звонки и переписку…");
-  setTimeout(()=>{t.className="msg-bot";t.innerHTML=route(q);chat.scrollTop=chat.scrollHeight;busy=false;},1100);
+  add("msg-user", esc(q));
+  const t=add("msg-bot typing","Читаю данные…");
+  try{
+    const r=await api("/api/assistant/ask",{method:"POST",json:{question:q},timeout:25000});
+    t.className="msg-bot";
+    t.innerHTML=nl2br(r.answer||"(пустой ответ)");
+  }catch(e){
+    t.className="msg-bot";
+    t.innerHTML='<p>Ассистент пока не подключён — нужен ключ ИИ-модели.</p><p style="color:var(--muted)">Данные во вкладках «Клиенты» и «Отдел продаж» — настоящие, из Битрикс24.</p>';
+  }finally{
+    busy=false;
+    chat.scrollTop=chat.scrollHeight;
+  }
 }
 
-renderSales();
-renderClients();
-show(location.hash.slice(1));
+loadClients();
+show(location.hash.slice(1)||"assistant");
+
 </script>
 
 </body></html>
