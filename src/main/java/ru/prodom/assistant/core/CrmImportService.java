@@ -54,6 +54,8 @@ public class CrmImportService {
                 .orElseGet(() -> deals.save(new Deal(in.externalId(), client, in.stage(), in.stageChangedAt())));
         d.setTitle(in.title());
         d.setManager(employeeOrNull(in.managerExternalId()));
+        d.updateDetails(in.opportunity(), in.currency(), in.beginDate(), in.closeDate(),
+                in.sourceId(), in.sourceDescription(), in.comments(), in.bitrixLastActivityAt());
         DealStage previous = d.moveTo(in.stage(), in.stageChangedAt());
         if (previous != null) {
             events.publishEvent(new CoreEvents.DealStageChanged(d.getId(), client.getId(), previous, in.stage()));

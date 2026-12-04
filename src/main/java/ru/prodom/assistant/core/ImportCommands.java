@@ -16,7 +16,10 @@ public final class ImportCommands {
                                  String managerExternalId) { }
 
     public record ImportedDeal(String externalId, String clientExternalId, String managerExternalId,
-                               String title, DealStage stage, Instant stageChangedAt) { }
+                               String title, DealStage stage, Instant stageChangedAt,
+                               Double opportunity, String currency, Instant beginDate, Instant closeDate,
+                               String sourceId, String sourceDescription, String comments,
+                               Instant bitrixLastActivityAt) { }
 
     public record ImportedInteraction(String externalId, String clientExternalId, String dealExternalId,
                                       String employeeExternalId, Channel channel, Direction direction,

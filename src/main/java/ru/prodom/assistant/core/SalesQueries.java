@@ -63,7 +63,7 @@ public class SalesQueries {
                             i.getEmployee() == null ? null : i.getEmployee().getName(), i.getContent(), i.getDurationSec()))
                     .toList());
             Collections.reverse(timeline);
-            return new ClientCard(summary(c), c.getPhone(), timeline);
+            return new ClientCard(summary(c), c.getPhone(), dealView(c), timeline);
         });
     }
 
@@ -107,10 +107,18 @@ public class SalesQueries {
 
     private ClientSummary summary(Client c) {
         Optional<Deal> deal = deals.findFirstByClientIdOrderByStageChangedAtDesc(c.getId());
-        return new ClientSummary(c.getId(), c.getName(), c.getAbout(),
+        return new ClientSummary(c.getId(), c.getName(), c.getPhone(), c.getAbout(),
                 c.getManager() == null ? null : c.getManager().getName(),
                 deal.map(d -> d.getStage().title()).orElse(null),
                 deal.map(d -> d.idleDays(clock.instant())).orElse(0L));
+    }
+
+    private DealView dealView(Client c) {
+        return deals.findFirstByClientIdOrderByStageChangedAtDesc(c.getId())
+                .map(d -> new DealView(d.getId(), d.getTitle(), d.getStage().title(),
+                        d.getOpportunity(), d.getCurrency(), d.getBeginDate(), d.getCloseDate(),
+                        d.getSourceId(), d.getSourceDescription(), d.getComments()))
+                .orElse(null);
     }
 
     private ManagerStats stats(Employee e) {

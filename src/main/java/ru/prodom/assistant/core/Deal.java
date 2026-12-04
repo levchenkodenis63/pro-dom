@@ -40,6 +40,38 @@ public class Deal {
     @Column(name = "stall_reported_at")
     private Instant stallReportedAt;
 
+    /** Сумма сделки (OPPORTUNITY). */
+    @Column(name = "opportunity")
+    private Double opportunity;
+
+    /** Валюта (CURRENCY_ID), например RUB. */
+    @Column(name = "currency")
+    private String currency;
+
+    /** Дата начала (BEGINDATE). */
+    @Column(name = "begin_date")
+    private Instant beginDate;
+
+    /** Дата завершения (CLOSEDATE). */
+    @Column(name = "close_date")
+    private Instant closeDate;
+
+    /** Источник (SOURCE_ID). */
+    @Column(name = "source_id")
+    private String sourceId;
+
+    /** Дополнительно об источнике (SOURCE_DESCRIPTION). */
+    @Column(name = "source_description")
+    private String sourceDescription;
+
+    /** Комментарий менеджера (COMMENTS). */
+    @Column(name = "comments", columnDefinition = "text")
+    private String comments;
+
+    /** Последняя активность по версии Битрикса (LAST_ACTIVITY_TIME). */
+    @Column(name = "bitrix_last_activity_at")
+    private Instant bitrixLastActivityAt;
+
     protected Deal() { }
 
     /** @param stageChangedAt когда сделка попала на этап по данным источника; {@code null} — сейчас. */
@@ -59,9 +91,31 @@ public class Deal {
     public DealStage getStage() { return stage; }
     public Instant getStageChangedAt() { return stageChangedAt; }
     public Instant getLastActivityAt() { return lastActivityAt; }
+    public Double getOpportunity() { return opportunity; }
+    public String getCurrency() { return currency; }
+    public Instant getBeginDate() { return beginDate; }
+    public Instant getCloseDate() { return closeDate; }
+    public String getSourceId() { return sourceId; }
+    public String getSourceDescription() { return sourceDescription; }
+    public String getComments() { return comments; }
+    public Instant getBitrixLastActivityAt() { return bitrixLastActivityAt; }
 
     public void setTitle(String title) { this.title = title; }
     public void setManager(Employee manager) { this.manager = manager; }
+
+    /** Обновить детальные поля сделки (пришли из источника). {@code null} — поле отсутствует/пустое. */
+    public void updateDetails(Double opportunity, String currency, Instant beginDate, Instant closeDate,
+                              String sourceId, String sourceDescription, String comments,
+                              Instant bitrixLastActivityAt) {
+        this.opportunity = opportunity;
+        this.currency = currency;
+        this.beginDate = beginDate;
+        this.closeDate = closeDate;
+        this.sourceId = sourceId;
+        this.sourceDescription = sourceDescription;
+        this.comments = comments;
+        this.bitrixLastActivityAt = bitrixLastActivityAt;
+    }
 
     /** @return предыдущий этап, если он изменился, иначе {@code null}. */
     public DealStage moveTo(DealStage newStage, Instant at) {

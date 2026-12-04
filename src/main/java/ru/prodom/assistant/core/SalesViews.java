@@ -10,13 +10,18 @@ public final class SalesViews {
 
     private SalesViews() { }
 
-    public record ClientSummary(UUID id, String name, String about, String managerName,
+    public record ClientSummary(UUID id, String name, String phone, String about, String managerName,
                                 String stage, long idleDays) { }
 
     public record TimelineEntry(Instant at, Channel channel, Direction direction, String employeeName,
                                 String content, Integer durationSec) { }
 
-    public record ClientCard(ClientSummary client, String phone, List<TimelineEntry> timeline) { }
+    /** Детали текущей сделки клиента (для карточки и ассистента). */
+    public record DealView(UUID id, String title, String stage, Double opportunity, String currency,
+                           Instant beginDate, Instant closeDate, String sourceId, String sourceDescription,
+                           String comments) { }
+
+    public record ClientCard(ClientSummary client, String phone, DealView deal, List<TimelineEntry> timeline) { }
 
     public record StalledDeal(UUID dealId, UUID clientId, String clientName, String managerName, String stage,
                               long idleDays, int normDays) { }
