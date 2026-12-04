@@ -65,10 +65,18 @@ class TelegramBot {
         api.sendTyping(chatId);
         try {
             String answer = assistant.ask(text);
-            api.sendMessage(chatId, answer.length() > TELEGRAM_LIMIT ? answer.substring(0, TELEGRAM_LIMIT) + "…" : answer);
+            String limited = answer.length() > TELEGRAM_LIMIT ? answer.substring(0, TELEGRAM_LIMIT) + "…" : answer;
+            api.sendMessage(chatId, toHtml(limited));
         } catch (RuntimeException e) {
             log.error("Ассистент не ответил", e);
             api.sendMessage(chatId, "Не получилось ответить, попробуйте ещё раз через минуту.");
         }
+    }
+
+    /** Преобразует **жирный** в <b>жирный</b> для HTML-разметки Telegram; остальное экранирует. */
+    static String toHtml(String text) {
+        if (text == null) return null;
+        String escaped = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        return escaped.replaceAll("\\*\\*(.+?)\\*\\*", "<b>$1</b>");
     }
 }

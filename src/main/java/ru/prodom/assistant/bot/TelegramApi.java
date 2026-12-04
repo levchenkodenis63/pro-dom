@@ -33,7 +33,7 @@ class TelegramApi {
 
     void sendMessage(long chatId, String text) {
         http.post().uri("/sendMessage")
-                .body(Map.of("chat_id", chatId, "text", text))
+                .body(Map.of("chat_id", chatId, "text", text, "parse_mode", "HTML"))
                 .retrieve().toBodilessEntity();
     }
 
