@@ -107,6 +107,8 @@ class BitrixAdapter implements CrmPort {
                 if (i != null) out.add(i);
             }
         }
+        // Заметки/комментарии менеджера на сделке — тоже часть хронологии клиента.
+        out.addAll(fetchComments(since));
         return out;
     }
 
@@ -203,6 +205,39 @@ class BitrixAdapter implements CrmPort {
     /** Убирает BBCode-разметку ([b], [URL=...], [USER=...]) из текста сообщения. */
     private static String stripBbCode(String text) {
         return text == null ? null : text.replaceAll("\\[[^]]*]", "").trim();
+    }
+
+    /** Комментарии в ленте сделок (заметки менеджера на сделке). */
+    private List<ImportedInteraction> fetchComments(Instant since) {
+        List<ImportedInteraction> out = new ArrayList<>();
+        // crm.timeline.comment.list не умеет фильтровать по дате, поэтому идём по каждой сделке и фильтруем сами.
+        // TODO: при росте числа сделок — брать только сделки с недавней активностью, чтобы не дёргать каждую.
+        List<JsonNode> deals = bitrix.list("crm.deal.list", Map.of("select", List.of("ID", "CONTACT_ID")));
+        for (JsonNode d : deals) {
+            String dealId = d.path("ID").asText();
+            String contactId = d.path("CONTACT_ID").asText("");
+            if (contactId.isEmpty()) continue;
+            Map<String, Object> filter = new HashMap<>();
+            filter.put("ENTITY_ID", Integer.valueOf(dealId));
+            filter.put("ENTITY_TYPE", "deal");
+            Map<String, Object> params = new HashMap<>();
+            params.put("filter", filter);
+            params.put("select", List.of("ID", "CREATED", "COMMENT", "AUTHOR_ID"));
+            for (JsonNode c : bitrix.list("crm.timeline.comment.list", params)) {
+                ImportedInteraction i = toComment(c, dealId, contactId, since);
+                if (i != null) out.add(i);
+            }
+        }
+        return out;
+    }
+
+    private ImportedInteraction toComment(JsonNode c, String dealExternalId, String contactExternalId, Instant since) {
+        Instant created = instant(c.path("CREATED").asText(null));
+        if (!created.isAfter(since) || created.isAfter(Instant.now())) return null;
+        String comment = stripBbCode(c.path("COMMENT").asText(null));
+        if (comment == null || comment.isBlank()) return null;
+        return new ImportedInteraction("bx-comment-" + c.path("ID").asText(), contactExternalId, dealExternalId,
+                c.path("AUTHOR_ID").asText(null), Channel.NOTE, Direction.OUTBOUND, created, comment, null);
     }
 
     private Channel channel(JsonNode a) {
