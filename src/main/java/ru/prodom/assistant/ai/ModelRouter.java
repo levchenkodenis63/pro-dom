@@ -32,14 +32,21 @@ public class ModelRouter {
 
     public <T> T call(Purpose purpose, Function<ChatClient, T> request) {
         String primary = settings.providerFor(purpose);
+        log.info("Вызов модели для {}: провайдер '{}', модель '{}'", purpose, primary, modelName(primary));
         try {
             return request.apply(client(primary));
         } catch (RuntimeException e) {
             String fallback = settings.fallbackProvider();
             if (fallback == null || fallback.equals(primary)) throw e;
-            log.warn("Модель {} недоступна ({}), переключаюсь на {}", primary, e.getMessage(), fallback);
+            log.warn("Провайдер '{}' недоступен ({}), переключаюсь на '{}' (модель '{}')",
+                    primary, e.getMessage(), fallback, modelName(fallback));
             return request.apply(client(fallback));
         }
+    }
+
+    private String modelName(String providerName) {
+        AiProperties.Provider p = props.providers().get(providerName);
+        return p == null ? "—" : p.model();
     }
 
     private ChatClient client(String providerName) {
