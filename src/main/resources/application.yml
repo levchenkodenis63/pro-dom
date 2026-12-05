@@ -58,9 +58,8 @@ prodom:
         authorization-key: ${AI_RU_AUTHORIZATION_KEY:}
         model: ${AI_RU_MODEL:}
         temperature: 0.2
-    gigachat-token-url: ${GIGACHAT_TOKEN_URL:https://ngw.devices.sberbank.ru:9443/api/v2/oauth}
     trust-all-ssl: ${AI_TRUST_ALL_SSL:false}
-    assistant-provider: foreign
+    assistant-provider: russian
     verdict-provider: russian
     fallback-provider: foreign
 

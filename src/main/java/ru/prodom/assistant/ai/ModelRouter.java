@@ -3,6 +3,7 @@ package ru.prodom.assistant.ai;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
@@ -23,13 +24,11 @@ public class ModelRouter {
 
     private final AiProperties props;
     private final ModelSettings settings;
-    private final GigaChatTokenService gigaChat;
     private final Map<String, ChatClient> clients = new ConcurrentHashMap<>();
 
-    public ModelRouter(AiProperties props, ModelSettings settings, GigaChatTokenService gigaChat) {
+    public ModelRouter(AiProperties props, ModelSettings settings) {
         this.props = props;
         this.settings = settings;
-        this.gigaChat = gigaChat;
     }
 
     public <T> T call(Purpose purpose, Function<ChatClient, T> request) {
@@ -47,20 +46,16 @@ public class ModelRouter {
     private ChatClient client(String providerName) {
         AiProperties.Provider p = props.providers().get(providerName);
         if (p == null) throw new IllegalStateException("Провайдер модели не настроен: " + providerName);
-        boolean gigachat = p.authorizationKey() != null && !p.authorizationKey().isBlank();
-        String apiKey = gigachat ? gigaChat.token(p.authorizationKey()) : p.apiKey();
-        // Для GigaChat ключ — свежий access token: кэш по токену, чтобы пересобрать клиента при обновлении.
-        String cacheKey = gigachat ? providerName + "#" + apiKey : providerName;
-        return clients.computeIfAbsent(cacheKey, name -> build(p, apiKey));
+        return clients.computeIfAbsent(providerName, name -> build(p));
     }
 
-    private ChatClient build(AiProperties.Provider p, String apiKey) {
-        boolean gigachat = p.authorizationKey() != null && !p.authorizationKey().isBlank();
-        OpenAiApi.Builder apiBuilder = OpenAiApi.builder().baseUrl(p.baseUrl()).apiKey(apiKey);
-        if (gigachat) {
-            apiBuilder = apiBuilder.restClientBuilder(GigaChatHttp.builder(props.trustAllSsl()));
+    private ChatClient build(AiProperties.Provider p) {
+        if (p.authorizationKey() != null && !p.authorizationKey().isBlank()) {
+            // GigaChat через официальный SDK — нативный function calling (OpenAI-эндпоинт его не поддерживает).
+            ChatModel model = new GigaChatChatModel(p.authorizationKey(), p.model(), p.temperature(), props.trustAllSsl());
+            return ChatClient.create(model);
         }
-        OpenAiApi api = apiBuilder.build();
+        OpenAiApi api = OpenAiApi.builder().baseUrl(p.baseUrl()).apiKey(p.apiKey()).build();
         OpenAiChatModel model = OpenAiChatModel.builder()
                 .openAiApi(api)
                 .defaultOptions(OpenAiChatOptions.builder()

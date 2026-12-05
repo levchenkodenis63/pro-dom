@@ -24,13 +24,10 @@ public record AiProperties(Map<String, Provider> providers,
                            String assistantProvider,
                            String verdictProvider,
                            String fallbackProvider,
-                           String gigachatTokenUrl,
                            Boolean trustAllSsl) {
 
     public AiProperties {
         providers = providers == null ? Map.of() : Map.copyOf(providers);
-        gigachatTokenUrl = (gigachatTokenUrl == null || gigachatTokenUrl.isBlank())
-                ? "https://ngw.devices.sberbank.ru:9443/api/v2/oauth" : gigachatTokenUrl;
         trustAllSsl = Boolean.TRUE.equals(trustAllSsl);
     }
 

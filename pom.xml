@@ -90,11 +90,11 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-client-chat</artifactId>
         </dependency>
-        <!-- OkHttp — для GigaChat: JSSE не завершает TLS-рукопожатие с их серверами, OkHttp справляется. -->
+        <!-- Официальный SDK GigaChat: нативный function calling (Spring AI его не поддерживает для GigaChat). -->
         <dependency>
-            <groupId>com.squareup.okhttp3</groupId>
-            <artifactId>okhttp</artifactId>
-            <version>4.12.0</version>
+            <groupId>chat.giga</groupId>
+            <artifactId>gigachat-java</artifactId>
+            <version>0.1.24</version>
         </dependency>
 
         <!-- Модульный монолит: границы модулей + журнал событий -->
