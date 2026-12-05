@@ -15,6 +15,7 @@ import ru.prodom.assistant.core.SalesViews.ClientCard;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.UUID;
@@ -77,7 +78,9 @@ class VerdictService {
         ClientStatus previous = verdicts.findById(clientId).map(ClientVerdict::getStatus).orElse(null);
         VerdictDraft draft = anonymizer.run(() -> {
             VerdictDraft d = models.call(Purpose.VERDICT, client -> client.prompt()
-                    .system(s -> s.text(systemPrompt).param("today", LocalDate.now(zone).toString()))
+                    .system(s -> s.text(systemPrompt)
+                            .param("today", LocalDate.now(zone).toString())
+                            .param("time", LocalTime.now(zone).format(DateTimeFormatter.ofPattern("HH:mm"))))
                     .user(anonymizer.hide(describe(card)))
                     .call()
                     .entity(VerdictDraft.class));
