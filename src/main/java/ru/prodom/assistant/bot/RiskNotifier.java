@@ -5,16 +5,25 @@ import org.springframework.stereotype.Component;
 import ru.prodom.assistant.ai.VerdictEvents;
 import ru.prodom.assistant.bot.internal.TelegramUserRepository;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** Отправляет руководителю в Telegram мгновенное уведомление о появлении риска потери. */
 @Component
 class RiskNotifier {
 
+    private static final Duration DEDUP_WINDOW = Duration.ofMinutes(10);
+
     private final TelegramProperties props;
     private final TelegramApi api;
     private final TelegramUserRepository users;
+    /** clientId → когда последний раз уведомляли: защита от спама при параллельном пересчёте вердикта. */
+    private final Map<UUID, Instant> lastNotified = new ConcurrentHashMap<>();
 
     RiskNotifier(TelegramProperties props, TelegramApi api, TelegramUserRepository users) {
         this.props = props;
@@ -25,6 +34,13 @@ class RiskNotifier {
     @ApplicationModuleListener
     void on(VerdictEvents.RiskDetected event) {
         if (!props.enabled()) return;
+        Instant now = Instant.now();
+        Instant last = lastNotified.get(event.clientId());
+        if (last != null && last.isAfter(now.minus(DEDUP_WINDOW))) {
+            return; // недавно уже уведомляли по этому клиенту — не спамим
+        }
+        lastNotified.put(event.clientId(), now);
+
         String verdict = event.verdict() == null ? "" : event.verdict();
         String recommendation = event.recommendation() == null ? "" : event.recommendation();
         String text = "🔴 Риск потери: **" + event.clientName() + "**\n\n"
