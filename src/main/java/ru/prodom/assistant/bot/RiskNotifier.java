@@ -2,6 +2,8 @@ package ru.prodom.assistant.bot;
 
 import org.springframework.modulith.events.ApplicationModuleListener;
 import org.springframework.stereotype.Component;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import ru.prodom.assistant.ai.VerdictEvents;
 import ru.prodom.assistant.bot.internal.TelegramUserRepository;
 
@@ -18,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 class RiskNotifier {
 
     private static final Duration DEDUP_WINDOW = Duration.ofMinutes(10);
+    private static final Logger log = LoggerFactory.getLogger(RiskNotifier.class);
 
     private final TelegramProperties props;
     private final TelegramApi api;
@@ -37,9 +40,11 @@ class RiskNotifier {
         Instant now = Instant.now();
         Instant last = lastNotified.get(event.clientId());
         if (last != null && last.isAfter(now.minus(DEDUP_WINDOW))) {
+            log.info("Пропускаю повторное уведомление о риске: {}", event.clientName());
             return; // недавно уже уведомляли по этому клиенту — не спамим
         }
         lastNotified.put(event.clientId(), now);
+        log.info("Уведомление о риске: {}", event.clientName());
 
         String verdict = event.verdict() == null ? "" : event.verdict();
         String recommendation = event.recommendation() == null ? "" : event.recommendation();
