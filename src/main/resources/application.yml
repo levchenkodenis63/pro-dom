@@ -63,7 +63,7 @@ prodom:
 
   telegram:
     token: ${TELEGRAM_BOT_TOKEN:}
-    allowed-chat-ids: ${TELEGRAM_ALLOWED_CHAT_IDS:}
+    admin-chat-ids: ${TELEGRAM_ADMIN_CHAT_IDS:}
     digest-cron: "0 0 8 * * MON-FRI"
 
   web:

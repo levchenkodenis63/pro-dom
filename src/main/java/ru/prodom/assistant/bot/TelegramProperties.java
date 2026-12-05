@@ -5,14 +5,14 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.Set;
 
 /**
- * @param token          токен бота от @BotFather
- * @param allowedChatIds кому бот отвечает (директора, главный менеджер); остальным — отказ
+ * @param token        токен бота от @BotFather
+ * @param adminChatIds администраторы бота (chat id) — могут добавлять пользователей через /add
  */
 @ConfigurationProperties("prodom.telegram")
-public record TelegramProperties(String token, Set<Long> allowedChatIds) {
+public record TelegramProperties(String token, Set<Long> adminChatIds) {
 
     public TelegramProperties {
-        allowedChatIds = allowedChatIds == null ? Set.of() : Set.copyOf(allowedChatIds);
+        adminChatIds = adminChatIds == null ? Set.of() : Set.copyOf(adminChatIds);
     }
 
     public boolean enabled() {
