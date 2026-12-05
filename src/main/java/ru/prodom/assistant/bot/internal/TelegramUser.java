@@ -46,4 +46,5 @@ public class TelegramUser {
 
     public void setChatId(Long chatId) { this.chatId = chatId; }
     public void setActive(boolean active) { this.active = active; }
+    public void setRole(BotRole role) { this.role = role; }
 }

@@ -123,14 +123,24 @@ class TelegramBot {
         return props.adminChatIds().contains(chatId);
     }
 
-    /** /add @username [менеджер] — добавить пользователя (по умолчанию директор). */
+    /** /add @username [менеджер] — добавить пользователя (по умолчанию директор); отключённого включает заново. */
     private void addUser(long chatId, String text) {
         if (!admin(chatId)) { api.sendMessage(chatId, "Только администратор может добавлять пользователей."); return; }
         String[] parts = text.trim().split("\\s+");
         String target = parts[1].replaceFirst("^@", "");
         BotRole role = parts.length > 2 && parts[2].equalsIgnoreCase("менеджер") ? BotRole.MANAGER : BotRole.DIRECTOR;
-        if (users.findById(target).isPresent()) {
-            api.sendMessage(chatId, "Пользователь @" + target + " уже добавлен.");
+        Optional<TelegramUser> existing = users.findById(target);
+        if (existing.isPresent()) {
+            TelegramUser u = existing.get();
+            if (u.isActive()) {
+                api.sendMessage(chatId, "Пользователь @" + target + " уже добавлен.");
+                return;
+            }
+            u.setActive(true);
+            u.setRole(role);
+            users.save(u);
+            api.sendMessage(chatId, "Включил @" + target + " заново (" + role.title() + ").");
+            log.info("Админ (chat {}) повторно включил {} ({})", chatId, target, role);
             return;
         }
         users.save(new TelegramUser(target, role));
