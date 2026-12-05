@@ -23,7 +23,7 @@ class ApiController {
 
     record ClientListItem(ClientSummary client, VerdictView verdict) { }
     record ClientDetails(ClientCard card, VerdictView verdict) { }
-    record Question(String question) { }
+    record Question(String question, String session) { }
     record Answer(String answer) { }
 
     private final SalesQueries sales;
@@ -59,6 +59,6 @@ class ApiController {
 
     @PostMapping("/assistant/ask")
     Answer ask(@RequestBody Question q) {
-        return new Answer(assistant.ask(q.question()));
+        return new Answer(assistant.ask(q.session(), q.question()));
     }
 }

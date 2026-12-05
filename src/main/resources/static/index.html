@@ -243,6 +243,7 @@ td.n,th.n{text-align:right}
 const STAGES=["Заявка","Сбор информации","Расчёт сметы","КП отправлено","Договор"];
 const STATUS_COLOR={OK:"green",ATTENTION:"yellow",AT_RISK:"red"};
 const CHANNEL_LABEL={CALL:"Звонок",TELEGRAM:"Telegram",MAX:"Max",MEETING:"Встреча",EMAIL:"Email",NOTE:"Заметка"};
+const SESSION = (window.crypto && window.crypto.randomUUID) ? window.crypto.randomUUID() : Math.random().toString(36).slice(2);
 
 const esc=s=>s==null?"":String(s).replace(/[&<>"]/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[ch]));
 const nl2br=s=>esc(s).replace(/\n/g,"<br>");
@@ -446,7 +447,7 @@ async function ask(q){
   add("msg-user", esc(q));
   const t=add("msg-bot typing","Читаю данные…");
   try{
-    const r=await api("/api/assistant/ask",{method:"POST",json:{question:q},timeout:25000});
+    const r=await api("/api/assistant/ask",{method:"POST",json:{question:q,session:SESSION},timeout:25000});
     t.className="msg-bot";
     t.innerHTML=nl2br(r.answer||"(пустой ответ)");
   }catch(e){

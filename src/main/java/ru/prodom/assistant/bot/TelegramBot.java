@@ -112,7 +112,7 @@ class TelegramBot {
         }
         api.sendTyping(chatId);
         try {
-            String answer = assistant.ask(text);
+            String answer = assistant.ask(chatId, text);
             log.info("Ответ {} (chat {}): {}", nick(username), chatId,
                     answer.length() > 200 ? answer.substring(0, 200) + "…" : answer);
             String limited = answer.length() > TELEGRAM_LIMIT ? answer.substring(0, TELEGRAM_LIMIT) + "…" : answer;

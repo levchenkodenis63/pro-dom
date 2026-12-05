@@ -9,9 +9,11 @@ import ru.prodom.assistant.core.Translit;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Обезличивание перед отправкой в модель: имена людей, телефоны и e-mail заменяются метками
@@ -34,6 +36,7 @@ public class Anonymizer {
     private final SalesQueries queries;
     private final ThreadLocal<Context> current = new ThreadLocal<>();
     private volatile List<PersonPattern> people = List.of();
+    private volatile Set<String> ambiguousSurnames = Set.of();
     private volatile Instant peopleLoadedAt = Instant.EPOCH;
 
     public Anonymizer(SalesQueries queries) {
@@ -59,9 +62,12 @@ public class Anonymizer {
         for (PersonPattern p : people()) {
             result = hide(result, p.fullPattern(), p, ctx);
         }
-        // 2) Фамилии отдельно — для падежей и частичных форм («Громовым»), когда полного имени в тексте нет.
+        // 2) Фамилии отдельно — для падежей и частичных форм. Общие фамилии (у 2+ людей) не трогаем:
+        //    «Левченко» оставляем как есть, чтобы модель нашла всех через findClients и уточнила, о ком речь.
         for (PersonPattern p : people()) {
-            result = hide(result, p.surnamePattern(), p, ctx);
+            if (p.surname() == null || !ambiguousSurnames.contains(p.surname())) {
+                result = hide(result, p.surnamePattern(), p, ctx);
+            }
         }
         result = replace(result, PHONE, "Телефон", ctx);
         result = replace(result, EMAIL, "Почта", ctx);
@@ -110,6 +116,14 @@ public class Anonymizer {
                     .map(PersonPattern::of)
                     .sorted(Comparator.comparingInt((PersonPattern p) -> p.fullName().length()).reversed())
                     .toList();
+            ambiguousSurnames = people.stream()
+                    .map(PersonPattern::surname)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))
+                    .entrySet().stream()
+                    .filter(e -> e.getValue() > 1)
+                    .map(Map.Entry::getKey)
+                    .collect(Collectors.toSet());
             peopleLoadedAt = Instant.now();
         }
         return people;
@@ -119,13 +133,14 @@ public class Anonymizer {
      * Два отдельных паттерна: полное имя (в любом написании) и фамилия (для падежей).
      * Имена отдельно не ищем: у разных людей они часто совпадают.
      */
-    private record PersonPattern(String fullName, PersonKind kind, Pattern fullPattern, Pattern surnamePattern) {
+    private record PersonPattern(String fullName, PersonKind kind, String surname,
+                                 Pattern fullPattern, Pattern surnamePattern) {
         static PersonPattern of(PersonName p) {
             List<String> full = new ArrayList<>();
             List<String> surname = new ArrayList<>();
             addFullName(full, p.name());
             addSurname(surname, p.name());
-            return new PersonPattern(p.name(), p.kind(), build(full), build(surname));
+            return new PersonPattern(p.name(), p.kind(), canonicalSurname(p.name()), build(full), build(surname));
         }
 
         private static void addFullName(List<String> out, String name) {
@@ -144,6 +159,14 @@ public class Anonymizer {
                 String stem = v.length() > 5 ? v.substring(0, v.length() - 1) : v;
                 out.add(Pattern.quote(stem) + "\\p{L}{0,3}");
             }
+        }
+
+        /** Каноническая фамилия (латиница, нижний регистр) — для поиска общих фамилий у разных людей. */
+        private static String canonicalSurname(String name) {
+            if (name == null || name.isBlank()) return null;
+            String[] words = name.trim().split("\\s+");
+            String surname = words[words.length - 1];
+            return surname.length() < 4 ? null : Translit.toLatin(surname).toLowerCase(Locale.ROOT);
         }
 
         private static Pattern build(List<String> alternatives) {
