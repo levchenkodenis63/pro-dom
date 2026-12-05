@@ -3,6 +3,8 @@ package ru.prodom.assistant.bot;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import ru.prodom.assistant.ai.DailyDigest;
@@ -13,6 +15,7 @@ import ru.prodom.assistant.bot.internal.TelegramUserRepository;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -38,6 +41,30 @@ class TelegramBot {
         this.assistant = assistant;
         this.digest = digest;
         this.users = users;
+    }
+
+    /** Задаёт меню команд (кнопка «/»): общее для всех + расширенное для админов. */
+    @EventListener(ApplicationReadyEvent.class)
+    void initCommands() {
+        if (!props.enabled()) return;
+        try {
+            List<Map<String, String>> common = List.of(
+                    Map.of("command", "start", "description", "Подсказка"),
+                    Map.of("command", "digest", "description", "Сводка по отделу"));
+            api.setMyCommands(common, Map.of("type", "default"));
+
+            List<Map<String, String>> adminCommands = List.of(
+                    Map.of("command", "start", "description", "Подсказка"),
+                    Map.of("command", "digest", "description", "Сводка по отделу"),
+                    Map.of("command", "add", "description", "Добавить пользователя"),
+                    Map.of("command", "remove", "description", "Отключить пользователя"),
+                    Map.of("command", "users", "description", "Список пользователей"));
+            for (Long adminId : props.adminChatIds()) {
+                api.setMyCommands(adminCommands, Map.of("type", "chat", "chat_id", adminId));
+            }
+        } catch (RuntimeException e) {
+            log.warn("Не удалось задать меню команд: {}", e.getMessage());
+        }
     }
 
     @Scheduled(fixedDelay = 500)

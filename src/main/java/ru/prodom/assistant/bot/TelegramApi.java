@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -40,6 +41,13 @@ class TelegramApi {
     void sendTyping(long chatId) {
         http.post().uri("/sendChatAction")
                 .body(Map.of("chat_id", chatId, "action", "typing"))
+                .retrieve().toBodilessEntity();
+    }
+
+    /** Меню команд (кнопка «/»). scope — например, {"type":"default"} или {"type":"chat","chat_id":N}. */
+    void setMyCommands(List<Map<String, String>> commands, Map<String, Object> scope) {
+        http.post().uri("/setMyCommands")
+                .body(Map.of("commands", commands, "scope", scope))
                 .retrieve().toBodilessEntity();
     }
 }
