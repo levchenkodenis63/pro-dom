@@ -3,7 +3,6 @@ package ru.prodom.assistant.ai;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
@@ -50,11 +49,6 @@ public class ModelRouter {
     }
 
     private ChatClient build(AiProperties.Provider p) {
-        if (p.authorizationKey() != null && !p.authorizationKey().isBlank()) {
-            // GigaChat через официальный SDK — нативный function calling (OpenAI-эндпоинт его не поддерживает).
-            ChatModel model = new GigaChatChatModel(p.authorizationKey(), p.model(), p.temperature(), props.trustAllSsl());
-            return ChatClient.create(model);
-        }
         OpenAiApi api = OpenAiApi.builder().baseUrl(p.baseUrl()).apiKey(p.apiKey()).build();
         OpenAiChatModel model = OpenAiChatModel.builder()
                 .openAiApi(api)

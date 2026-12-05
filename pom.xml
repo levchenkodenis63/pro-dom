@@ -90,12 +90,6 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-client-chat</artifactId>
         </dependency>
-        <!-- Официальный SDK GigaChat: нативный function calling (Spring AI его не поддерживает для GigaChat). -->
-        <dependency>
-            <groupId>chat.giga</groupId>
-            <artifactId>gigachat-java</artifactId>
-            <version>0.1.24</version>
-        </dependency>
 
         <!-- Модульный монолит: границы модулей + журнал событий -->
         <dependency>

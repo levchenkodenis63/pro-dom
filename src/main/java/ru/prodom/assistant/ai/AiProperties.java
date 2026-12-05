@@ -6,7 +6,7 @@ import java.util.Map;
 
 /**
  * Провайдеры моделей. Все подключаются как OpenAI-совместимые API:
- * OpenRouter (иностранные модели), российские модели с OpenAI-совместимым API и т.д.
+ * OpenRouter/proxyapi (иностранные модели), cloud.ru GigaChat и другие российские модели с OpenAI-совместимым API.
  *
  * <pre>
  * prodom.ai:
@@ -23,17 +23,11 @@ import java.util.Map;
 public record AiProperties(Map<String, Provider> providers,
                            String assistantProvider,
                            String verdictProvider,
-                           String fallbackProvider,
-                           Boolean trustAllSsl) {
+                           String fallbackProvider) {
 
     public AiProperties {
         providers = providers == null ? Map.of() : Map.copyOf(providers);
-        trustAllSsl = Boolean.TRUE.equals(trustAllSsl);
     }
 
-    /**
-     * @param authorizationKey для GigaChat: base64(client_id:client_secret), по нему получаем короткоживущий access token.
-     *                          Если задан — провайдер работает через OAuth GigaChat, а не статический api-key.
-     */
-    public record Provider(String baseUrl, String apiKey, String model, Double temperature, String authorizationKey) { }
+    public record Provider(String baseUrl, String apiKey, String model, Double temperature) { }
 }

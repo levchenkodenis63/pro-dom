@@ -52,13 +52,11 @@ prodom:
         api-key: ${AI_FOREIGN_API_KEY:}
         model: ${AI_FOREIGN_MODEL:}
         temperature: 0.2
-      russian:               # российская модель (GigaChat — OAuth, либо иная OpenAI-совместимая)
+      russian:               # российская модель (cloud.ru GigaChat и др. OpenAI-совместимые)
         base-url: ${AI_RU_BASE_URL:}
         api-key: ${AI_RU_API_KEY:}
-        authorization-key: ${AI_RU_AUTHORIZATION_KEY:}
         model: ${AI_RU_MODEL:}
         temperature: 0.2
-    trust-all-ssl: ${AI_TRUST_ALL_SSL:false}
     assistant-provider: russian
     verdict-provider: russian
     fallback-provider: foreign
