@@ -55,12 +55,13 @@ public class Anonymizer {
         if (text == null || text.isEmpty()) return text;
         Context ctx = context();
         String result = text;
+        // 1) Полные имена — иначе общая фамилия однофамильца «перехватит» чужое имя («Anna Levchenko» → Anna, а не Denis).
         for (PersonPattern p : people()) {
-            Matcher m = p.pattern().matcher(result);
-            if (m.find()) {
-                String token = ctx.tokenFor(p.fullName(), p.kind() == PersonKind.CLIENT ? "Клиент" : "Сотрудник");
-                result = m.replaceAll(token);
-            }
+            result = hide(result, p.fullPattern(), p, ctx);
+        }
+        // 2) Фамилии отдельно — для падежей и частичных форм («Громовым»), когда полного имени в тексте нет.
+        for (PersonPattern p : people()) {
+            result = hide(result, p.surnamePattern(), p, ctx);
         }
         result = replace(result, PHONE, "Телефон", ctx);
         result = replace(result, EMAIL, "Почта", ctx);
@@ -89,6 +90,15 @@ public class Anonymizer {
         return ctx;
     }
 
+    private static String hide(String text, Pattern pattern, PersonPattern p, Context ctx) {
+        Matcher m = pattern.matcher(text);
+        if (m.find()) {
+            String token = ctx.tokenFor(p.fullName(), p.kind() == PersonKind.CLIENT ? "Клиент" : "Сотрудник");
+            return m.replaceAll(token);
+        }
+        return text;
+    }
+
     private static String replace(String text, Pattern pattern, String prefix, Context ctx) {
         return pattern.matcher(text).replaceAll(m -> Matcher.quoteReplacement(ctx.tokenFor(m.group(), prefix)));
     }
@@ -106,30 +116,41 @@ public class Anonymizer {
     }
 
     /**
-     * Ищет полное имя или фамилию (последнее слово, от 4 букв) в любом падеже: «Громов», «Громовым».
+     * Два отдельных паттерна: полное имя (в любом написании) и фамилия (для падежей).
      * Имена отдельно не ищем: у разных людей они часто совпадают.
      */
-    private record PersonPattern(String fullName, PersonKind kind, Pattern pattern) {
+    private record PersonPattern(String fullName, PersonKind kind, Pattern fullPattern, Pattern surnamePattern) {
         static PersonPattern of(PersonName p) {
-            List<String> alternatives = new ArrayList<>();
-            // Имя в исходном виде и в обоих написаниях (кириллица ↔ латиница): «Левченко» и «Levchenko» — один человек.
-            addNameAlternatives(alternatives, p.name());
-            addNameAlternatives(alternatives, Translit.toLatin(p.name()));
-            addNameAlternatives(alternatives, Translit.toCyrillic(p.name()));
-            Pattern pattern = Pattern.compile("(?<!\\p{L})(?:" + String.join("|", alternatives.stream().distinct().toList()) + ")(?!\\p{L})",
-                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
-            return new PersonPattern(p.name(), p.kind(), pattern);
+            List<String> full = new ArrayList<>();
+            List<String> surname = new ArrayList<>();
+            addFullName(full, p.name());
+            addSurname(surname, p.name());
+            return new PersonPattern(p.name(), p.kind(), build(full), build(surname));
         }
 
-        private static void addNameAlternatives(List<String> out, String name) {
+        private static void addFullName(List<String> out, String name) {
             if (name == null || name.isBlank()) return;
             out.add(Pattern.quote(name));
+            out.add(Pattern.quote(Translit.toLatin(name)));
+            out.add(Pattern.quote(Translit.toCyrillic(name)));
+        }
+
+        private static void addSurname(List<String> out, String name) {
+            if (name == null || name.isBlank()) return;
             String[] words = name.trim().split("\\s+");
             String surname = words[words.length - 1];
-            if (surname.length() >= 4) {
-                String stem = surname.length() > 5 ? surname.substring(0, surname.length() - 1) : surname;
+            if (surname.length() < 4) return;
+            for (String v : new String[]{surname, Translit.toLatin(surname), Translit.toCyrillic(surname)}) {
+                String stem = v.length() > 5 ? v.substring(0, v.length() - 1) : v;
                 out.add(Pattern.quote(stem) + "\\p{L}{0,3}");
             }
+        }
+
+        private static Pattern build(List<String> alternatives) {
+            List<String> distinct = alternatives.stream().distinct().toList();
+            if (distinct.isEmpty()) return Pattern.compile("(?!)"); // никогда не совпадает
+            return Pattern.compile("(?<!\\p{L})(?:" + String.join("|", distinct) + ")(?!\\p{L})",
+                    Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
         }
     }
 
