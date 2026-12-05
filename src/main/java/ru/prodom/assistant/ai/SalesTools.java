@@ -43,7 +43,7 @@ class SalesTools {
         this.zone = ZoneId.of(timezone);
     }
 
-    @Tool(description = "Найти клиентов по имени или метке (например, Клиент_1). Возвращает id, этап сделки, менеджера, дни без движения.")
+    @Tool(description = "Найти клиентов по имени/фамилии или метке. Может вернуть нескольких однофамильцев — покажи всех и уточни, о ком речь. Возвращает id, имя, телефон, этап сделки, менеджера, дни без движения.")
     String findClients(@ToolParam(description = "Имя, фамилия или метка клиента") String name) {
         return out(queries.findClients(anonymizer.resolve(name)));
     }
