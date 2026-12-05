@@ -94,9 +94,11 @@ class TelegramBot {
 
     private void handle(long chatId, String username, String text) {
         if (!allowed(chatId, username)) {
+            log.info("Отказ в доступе: {} (chat {}): {}", nick(username), chatId, text);
             api.sendMessage(chatId, "Нет доступа. Ваш chat id: " + chatId + " — передайте его администратору.");
             return;
         }
+        log.info("Сообщение от {} (chat {}): {}", nick(username), chatId, text);
         if (text.startsWith("/add ")) { addUser(chatId, text); return; }
         if (text.startsWith("/remove ")) { removeUser(chatId, text); return; }
         if (text.equals("/users")) { listUsers(chatId); return; }
@@ -111,12 +113,18 @@ class TelegramBot {
         api.sendTyping(chatId);
         try {
             String answer = assistant.ask(text);
+            log.info("Ответ {} (chat {}): {}", nick(username), chatId,
+                    answer.length() > 200 ? answer.substring(0, 200) + "…" : answer);
             String limited = answer.length() > TELEGRAM_LIMIT ? answer.substring(0, TELEGRAM_LIMIT) + "…" : answer;
             api.sendMessage(chatId, toHtml(limited));
         } catch (RuntimeException e) {
             log.error("Ассистент не ответил", e);
             api.sendMessage(chatId, "Не получилось ответить, попробуйте ещё раз через минуту.");
         }
+    }
+
+    private static String nick(String username) {
+        return username == null ? "без ника" : "@" + username;
     }
 
     private boolean admin(long chatId) {
