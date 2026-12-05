@@ -52,14 +52,17 @@ prodom:
         api-key: ${AI_FOREIGN_API_KEY:}
         model: ${AI_FOREIGN_MODEL:}
         temperature: 0.2
-      russian:               # запасная российская модель с OpenAI-совместимым API
+      russian:               # российская модель (GigaChat — OAuth, либо иная OpenAI-совместимая)
         base-url: ${AI_RU_BASE_URL:}
         api-key: ${AI_RU_API_KEY:}
+        authorization-key: ${AI_RU_AUTHORIZATION_KEY:}
         model: ${AI_RU_MODEL:}
         temperature: 0.2
+    gigachat-token-url: ${GIGACHAT_TOKEN_URL:https://ngw.devices.sberbank.ru:9443/api/v2/oauth}
+    trust-all-ssl: ${AI_TRUST_ALL_SSL:false}
     assistant-provider: foreign
-    verdict-provider: foreign
-    fallback-provider: russian
+    verdict-provider: russian
+    fallback-provider: foreign
 
   telegram:
     token: ${TELEGRAM_BOT_TOKEN:}

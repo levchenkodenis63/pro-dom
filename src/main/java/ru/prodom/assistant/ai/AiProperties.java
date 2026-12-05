@@ -23,11 +23,20 @@ import java.util.Map;
 public record AiProperties(Map<String, Provider> providers,
                            String assistantProvider,
                            String verdictProvider,
-                           String fallbackProvider) {
+                           String fallbackProvider,
+                           String gigachatTokenUrl,
+                           Boolean trustAllSsl) {
 
     public AiProperties {
         providers = providers == null ? Map.of() : Map.copyOf(providers);
+        gigachatTokenUrl = (gigachatTokenUrl == null || gigachatTokenUrl.isBlank())
+                ? "https://ngw.devices.sberbank.ru:9443/api/v2/oauth" : gigachatTokenUrl;
+        trustAllSsl = Boolean.TRUE.equals(trustAllSsl);
     }
 
-    public record Provider(String baseUrl, String apiKey, String model, Double temperature) { }
+    /**
+     * @param authorizationKey для GigaChat: base64(client_id:client_secret), по нему получаем короткоживущий access token.
+     *                          Если задан — провайдер работает через OAuth GigaChat, а не статический api-key.
+     */
+    public record Provider(String baseUrl, String apiKey, String model, Double temperature, String authorizationKey) { }
 }
